@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace NeuronCore\IQ\Tests\Stub\InPlace;
 
 use Closure;
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\Testing\FakeDispatcher;
 use NeuronCore\IQ\Tests\Support\ExecutionLog;
 

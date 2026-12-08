@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace NeuronCore\IQ\Tests\Stub\Requests;
 
-use NeuronCore\IQ\DispatcherInterface;
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\DispatcherInterface;
+use NeuronCore\IQ\Orchestration\Invocation;
 use Throwable;
 
 /**

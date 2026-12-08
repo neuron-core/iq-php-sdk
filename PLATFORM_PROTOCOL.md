@@ -59,7 +59,7 @@ Every JSON example in this document is a message that the real SDK produced, or 
 Everything else in this document follows from five principles.
 
 1. **The application's store is the truth.** The platform holds a copy of identifiers and statuses. Whenever the copy may be wrong, the platform reads the truth again with an `inspect`.
-2. **The platform sends three orders and two questions.** The orders are `start` (start a run), `wake` (continue a run) and `abandon` (discard a run). The questions are `inspect` (which run holds this workflow ID?) and `ping` (does this endpoint verify my signature?). Nothing else goes from the platform to the application.
+2. **The platform sends three orders and two questions.** The orders are `start` (start a run), `wake` (continue a run) and `abandon` (discard a run). The questions are `inspect` (which run holds this workflow ID?) and `ping` (does this endpoint verify my signature?). Nothing else goes from the platform to the application, except the request for the manifest that section 1.4 lists as an extension (`sync`).
 3. **Every execution says "starting", then "this is the run now".** The application executes a run in **segments**: a segment is one uninterrupted part of the execution of a run, in one process. Before a segment executes, the SDK sends the platform an announcement. After it, the SDK sends a report. Both are notices: the SDK never waits for the platform's permission.
 4. **A start runs at most once.** The application refuses a second copy of a start, which is the same message delivered again, by itself, even after the run has finished. The platform may send a start again without checking anything first.
 5. **The platform owns retries.** The application executes each segment once. When a segment fails, or the process that executed it dies, nothing runs it again until a wake arrives. The platform sends that wake, under its retry policy. The application's own code can issue one too (section 9.11), and the application lets only one of the two execute.
@@ -826,7 +826,7 @@ webhook-signature: v1,TgMEQR3zydmvanG9ThgDRo5b3xzdF3rC4fZ0FqVQhIs=
  "workflowId": "order:123", "runId": "2-0192f3a8-7c1e-7d3a-9b1c-2f4e6a8c0d12", "attempt": 2}
 ```
 
-**What the application does with it.** A worker takes the wake, posts the announcement and reads the store. It executes nothing when no run with that run ID holds the workflow ID (`refused` with `stale_run`), when the run was started by another definition (`rejected` with `wrong_definition`), when the attempt is no longer the current one (`refused` with `stale_attempt`), or when a process is executing the run (`refused` with `executing`). It executes nothing either when the run is suspended and nothing is due on the application's own clock: the report then says `suspended` with no `executedAttempt`. Otherwise it raises the attempt, executes a segment and reports.
+**What the application does with it.** A worker takes the wake, posts the announcement and reads the store. It executes nothing when no run with that run ID holds the workflow ID (`refused` with `stale_run`), when the run was started by another definition (`rejected` with `wrong_definition`), when the attempt is no longer the current one (`refused` with `stale_attempt`), or when a process is executing the run (`refused` with `executing`). It executes nothing either when the run is suspended and nothing is due on the application's own clock: the report then says `suspended` with no `executedAttempt`. Neuron still rewrites the run's checkpoint in that case, in one conditional write: if another process wins it, the report is `refused` with `stale_attempt`. Otherwise it raises the attempt, executes a segment and reports.
 
 Because of the fence, the platform may send a wake again whenever it is unsure: a copy of a wake that already executed is refused. There is one exception: a wake reported as `rejected` with `wrong_definition` is never sent again.
 
@@ -2946,7 +2946,7 @@ To compare an implementation with it, send both the same notices and the same en
 
 ### 12.4 The end-to-end tests
 
-`tests/EndToEnd/` holds the scenarios. Each one starts the simulator and a real application with its web server, its queue and its worker processes, makes something go wrong, and checks both sides. `vendor/bin/phpunit tests/EndToEnd` runs them all in about a minute and a half.
+`tests/Orchestration/EndToEnd/` holds the scenarios. Each one starts the simulator and a real application with its web server, its queue and its worker processes, makes something go wrong, and checks both sides. `vendor/bin/phpunit tests/Orchestration/EndToEnd` runs them all in about a minute and a half.
 
 | Test | It plays | Section |
 |---|---|---|

@@ -11,7 +11,7 @@ declare(strict_types=1);
 
 namespace NeuronCore\IQ\Tests\Support\EndpointFlows;
 
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\Invocation;
 
 use function dirname;
 use function json_decode;

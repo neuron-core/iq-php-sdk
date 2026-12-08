@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace NeuronCore\IQ\Tests\Support\EndToEnd;
 
 use Closure;
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\Tests\Support\ExampleApp\AwaitPaymentNode;
 use NeuronCore\IQ\Tests\Support\ExampleApp\Confidential;
 use NeuronCore\IQ\Tests\Support\ExampleApp\Faults;
@@ -13,7 +13,7 @@ use NeuronCore\IQ\Tests\Support\ExampleApp\OrderWorkflow;
 use NeuronCore\IQ\Tests\Support\ExampleApp\ShipOrderNode;
 use NeuronCore\IQ\Tests\Support\ExampleApp\Shop;
 use NeuronCore\IQ\Tests\Support\ExampleApp\SpoolDispatcher;
-use NeuronCore\IQ\Verb;
+use NeuronCore\IQ\Orchestration\Verb;
 use PHPUnit\Framework\AssertionFailedError;
 
 use function array_column;

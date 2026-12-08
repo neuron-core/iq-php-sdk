@@ -7,7 +7,7 @@ namespace NeuronCore\IQ\Tests\Support\EndpointFlows;
 use NeuronAI\HttpClient\HttpClientInterface;
 use NeuronAI\Workflow\Persistence\DatabasePersistence;
 use NeuronAI\Workflow\Persistence\PersistenceInterface;
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\IQ;
 use NeuronCore\IQ\Tests\Stub\EndpointFlows\OrderWorkflow;
 use NeuronCore\IQ\Tests\Support\Concurrency\Gate;

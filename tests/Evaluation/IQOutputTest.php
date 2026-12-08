@@ -18,7 +18,7 @@ use NeuronAI\HttpClient\HttpRequest;
 use NeuronAI\HttpClient\HttpResponse;
 use NeuronCore\IQ\Evaluation\IQOutput;
 use NeuronCore\IQ\IQ;
-use NeuronCore\IQ\Runtime\PlatformClient;
+use NeuronCore\IQ\PlatformClient;
 use NeuronCore\IQ\Tests\Stub\Datasets\RefundRequestsEvaluator;
 use NeuronCore\IQ\Tests\Stub\Evaluation\GreetingEvaluator;
 use NeuronCore\IQ\Tests\Stub\Evaluation\ProfileEvaluator;

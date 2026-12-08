@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace NeuronCore\IQ\Observability;
 
-use NeuronCore\IQ\Runtime\Protocol;
+use NeuronCore\IQ\Protocol;
 use Throwable;
 
 use function array_is_list;

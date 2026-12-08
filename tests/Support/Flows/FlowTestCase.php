@@ -9,15 +9,15 @@ use NeuronAI\HttpClient\HttpRequest;
 use NeuronAI\Workflow\Persistence\PersistenceInterface;
 use NeuronAI\Workflow\WorkflowEngine;
 use NeuronAI\Workflow\WorkflowRunSnapshot;
-use NeuronCore\IQ\Invocation;
-use NeuronCore\IQ\Runtime\Origin;
+use NeuronCore\IQ\Orchestration\Invocation;
+use NeuronCore\IQ\Orchestration\Runtime\Origin;
 use NeuronCore\IQ\Tests\Stub\Faults\FaultyPersistence;
 use NeuronCore\IQ\Tests\Stub\Flows\RedisDispatcher;
 use NeuronCore\IQ\Tests\Support\IQTestCase;
 use NeuronCore\IQ\Tests\Support\Faults\StoreFault;
 use NeuronCore\IQ\Tests\Support\Faults\StoreJournal;
 use NeuronCore\IQ\Tests\Support\TestBench;
-use NeuronCore\IQ\Verb;
+use NeuronCore\IQ\Orchestration\Verb;
 
 use function array_filter;
 use function array_map;

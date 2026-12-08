@@ -8,7 +8,7 @@ use NeuronAI\HttpClient\HttpResponse;
 use NeuronAI\Workflow\Persistence\PersistenceInterface;
 use NeuronAI\Workflow\WorkflowEngine;
 use NeuronAI\Workflow\WorkflowRunSnapshot;
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\IQ;
 use NeuronCore\IQ\Tests\Stub\CompletingWorkflow;
 use NeuronCore\IQ\Tests\Stub\WaitingWorkflow;

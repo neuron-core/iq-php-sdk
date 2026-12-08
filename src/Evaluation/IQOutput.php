@@ -18,7 +18,7 @@ use NeuronAI\Evaluation\Usage\ModelUsage;
 use NeuronAI\Tools\ToolCall;
 use NeuronCore\IQ\IQException;
 use NeuronCore\IQ\Observability\ProviderName;
-use NeuronCore\IQ\Runtime\PlatformClient;
+use NeuronCore\IQ\PlatformClient;
 
 use function array_map;
 use function count;

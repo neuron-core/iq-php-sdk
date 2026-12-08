@@ -10,14 +10,14 @@ use NeuronAI\Workflow\WorkflowEngine;
 use NeuronAI\Workflow\WorkflowRunSnapshot;
 use NeuronAI\Workflow\WorkflowStatus;
 use NeuronCore\IQ\IQException;
-use NeuronCore\IQ\Invocation;
-use NeuronCore\IQ\Outcome;
-use NeuronCore\IQ\Report;
+use NeuronCore\IQ\Orchestration\Invocation;
+use NeuronCore\IQ\Orchestration\Outcome;
+use NeuronCore\IQ\Orchestration\Report;
 use NeuronCore\IQ\Tests\Stub\Matrix\MatrixWorkflow;
 use NeuronCore\IQ\Tests\Stub\Matrix\MidBody;
 use NeuronCore\IQ\Tests\Stub\Matrix\SeverablePersistence;
 use NeuronCore\IQ\Tests\Support\TestBench;
-use NeuronCore\IQ\Verb;
+use NeuronCore\IQ\Orchestration\Verb;
 use PHPUnit\Framework\Assert;
 
 use function array_keys;

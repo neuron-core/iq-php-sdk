@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace NeuronCore\IQ\Observability;
 
 use NeuronCore\IQ\IQException;
-use NeuronCore\IQ\Runtime\PlatformClient;
+use NeuronCore\IQ\PlatformClient;
 
 use function error_log;
 

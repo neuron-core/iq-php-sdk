@@ -12,9 +12,9 @@ namespace App\Listeners;
 use App\Neuron\Channels\ChannelFactory;
 use NeuronAI\Agent\Adapters\AGUIAdapter;
 use NeuronCore\IQ\Laravel\Events\InvocationSettled;
-use NeuronCore\IQ\Outcome;
-use NeuronCore\IQ\Report;
-use NeuronCore\IQ\Verb;
+use NeuronCore\IQ\Orchestration\Outcome;
+use NeuronCore\IQ\Orchestration\Report;
+use NeuronCore\IQ\Orchestration\Verb;
 use RuntimeException;
 
 class CloseBrowserStream

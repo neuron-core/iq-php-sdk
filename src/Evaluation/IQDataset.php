@@ -6,7 +6,7 @@ namespace NeuronCore\IQ\Evaluation;
 
 use NeuronAI\Evaluation\Contracts\NamedDatasetInterface;
 use NeuronCore\IQ\IQException;
-use NeuronCore\IQ\Runtime\PlatformClient;
+use NeuronCore\IQ\PlatformClient;
 
 /**
  * A dataset kept by IQ, for an evaluator to run on.

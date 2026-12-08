@@ -19,7 +19,7 @@ use NeuronAI\Workflow\Persistence\PersistenceInterface;
 use NeuronAI\Workflow\Streaming\SSEEncoder;
 use NeuronAI\Workflow\Workflow;
 use NeuronAI\Workflow\WorkflowEngine;
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\IQ;
 use NeuronCore\IQ\Testing\FakePlatform;
 use NeuronCore\IQ\Tests\Stub\Units\ExitingNode;

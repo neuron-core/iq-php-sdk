@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace NeuronCore\IQ;
 
 use NeuronAI\Exceptions\NeuronException;
+use NeuronCore\IQ\Orchestration\Report;
 use Throwable;
 
 /**

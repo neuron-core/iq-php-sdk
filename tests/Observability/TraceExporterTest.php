@@ -7,7 +7,7 @@ namespace NeuronCore\IQ\Tests\Observability;
 use NeuronAI\HttpClient\HttpMethod;
 use NeuronAI\HttpClient\HttpResponse;
 use NeuronCore\IQ\Observability\TraceExporter;
-use NeuronCore\IQ\Runtime\PlatformClient;
+use NeuronCore\IQ\PlatformClient;
 use NeuronCore\IQ\Tests\Stub\Units\ScriptedHttpClient;
 use NeuronCore\IQ\Tests\Support\Units\CapturesErrorLog;
 use PHPUnit\Framework\Attributes\DataProvider;

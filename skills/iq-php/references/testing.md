@@ -111,10 +111,10 @@ A test of orchestration gives the service the fake platform, its signing key, a 
 ```php
 use NeuronAI\Workflow\Persistence\InMemoryPersistence;
 use NeuronCore\IQ\IQ;
-use NeuronCore\IQ\Outcome;
+use NeuronCore\IQ\Orchestration\Outcome;
 use NeuronCore\IQ\Testing\FakeDispatcher;
 use NeuronCore\IQ\Testing\FakePlatform;
-use NeuronCore\IQ\Verb;
+use NeuronCore\IQ\Orchestration\Verb;
 
 $platform = new FakePlatform();
 $queue = new FakeDispatcher();

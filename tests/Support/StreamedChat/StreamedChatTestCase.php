@@ -15,7 +15,7 @@ use NeuronAI\Workflow\WorkflowEngine;
 use NeuronAI\Workflow\WorkflowRunSnapshot;
 use NeuronCore\IQ\IQException;
 use NeuronCore\IQ\IQ;
-use NeuronCore\IQ\Report;
+use NeuronCore\IQ\Orchestration\Report;
 use NeuronCore\IQ\Tests\Stub\StreamedChat\ChatQueue;
 use NeuronCore\IQ\Tests\Stub\StreamedChat\RefundOrder;
 use NeuronCore\IQ\Tests\Stub\StreamedChat\SupportAgent;

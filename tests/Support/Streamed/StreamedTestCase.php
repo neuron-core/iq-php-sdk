@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace NeuronCore\IQ\Tests\Support\Streamed;
 
 use Closure;
-use NeuronCore\IQ\Outcome;
+use NeuronCore\IQ\Orchestration\Outcome;
 use NeuronCore\IQ\Tests\Stub\Streamed\Ending;
 use NeuronCore\IQ\Tests\Support\IQTestCase;
 use NeuronCore\IQ\Tests\Support\TestBench;

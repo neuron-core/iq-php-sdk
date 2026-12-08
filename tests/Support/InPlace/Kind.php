@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace NeuronCore\IQ\Tests\Support\InPlace;
 
 use NeuronCore\IQ\Tests\Stub\Matrix\Opening;
-use NeuronCore\IQ\Verb;
+use NeuronCore\IQ\Orchestration\Verb;
 
 /**
  * The kinds of segment an application runs in its own process.

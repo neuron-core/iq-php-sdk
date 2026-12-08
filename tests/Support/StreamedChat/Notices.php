@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace NeuronCore\IQ\Tests\Support\StreamedChat;
 
-use NeuronCore\IQ\Invocation;
-use NeuronCore\IQ\Verb;
+use NeuronCore\IQ\Orchestration\Invocation;
+use NeuronCore\IQ\Orchestration\Verb;
 
 use function array_map;
 use function array_values;

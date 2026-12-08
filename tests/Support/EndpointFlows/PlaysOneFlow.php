@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace NeuronCore\IQ\Tests\Support\EndpointFlows;
 
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\Tests\Support\Endpoint\EndpointSchema;
 use NeuronCore\IQ\Tests\Support\ProtocolSchema;
 use Throwable;

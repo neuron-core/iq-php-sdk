@@ -7,7 +7,7 @@ namespace NeuronCore\IQ\Tests\Support\Streamed;
 use NeuronAI\Workflow\Persistence\DatabasePersistence;
 use NeuronAI\Workflow\Persistence\PersistenceInterface;
 use NeuronAI\Workflow\Workflow;
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\IQ;
 use NeuronCore\IQ\Testing\FakePlatform;
 use NeuronCore\IQ\Tests\Stub\Matrix\MidBody;

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace NeuronCore\IQ\Tests\Support\Units;
 
-use NeuronCore\IQ\Invocation;
-use NeuronCore\IQ\Runtime\Notices;
-use NeuronCore\IQ\Runtime\Origin;
-use NeuronCore\IQ\Verb;
+use NeuronCore\IQ\Orchestration\Invocation;
+use NeuronCore\IQ\Orchestration\Runtime\Notices;
+use NeuronCore\IQ\Orchestration\Runtime\Origin;
+use NeuronCore\IQ\Orchestration\Verb;
 
 use function time;
 

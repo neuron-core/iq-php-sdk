@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace NeuronCore\IQ\Tests\Stub\Flows;
 
-use NeuronCore\IQ\DispatcherInterface;
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\DispatcherInterface;
+use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\Tests\Support\Flows\FakeRedis;
 use NeuronCore\IQ\Tests\Support\Flows\PlainPhpWorker;
 

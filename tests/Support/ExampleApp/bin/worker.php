@@ -17,10 +17,10 @@ namespace NeuronCore\IQ\Tests\Support\ExampleApp;
 
 use NeuronCore\IQ\IQException;
 use NeuronCore\IQ\Code;
-use NeuronCore\IQ\Invocation;
-use NeuronCore\IQ\Outcome;
-use NeuronCore\IQ\Report;
-use NeuronCore\IQ\Verb;
+use NeuronCore\IQ\Orchestration\Invocation;
+use NeuronCore\IQ\Orchestration\Outcome;
+use NeuronCore\IQ\Orchestration\Report;
+use NeuronCore\IQ\Orchestration\Verb;
 
 use function getenv;
 use function in_array;

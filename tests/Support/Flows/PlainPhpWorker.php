@@ -6,7 +6,7 @@ namespace NeuronCore\IQ\Tests\Support\Flows;
 
 use NeuronCore\IQ\IQException;
 use NeuronCore\IQ\Code;
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\IQ;
 
 use function in_array;

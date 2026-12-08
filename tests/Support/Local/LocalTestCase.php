@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 namespace NeuronCore\IQ\Tests\Support\Local;
 
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\Tests\Support\IQTestCase;
 use NeuronCore\IQ\Tests\Support\Runner\InspectableDispatcher;
 use NeuronCore\IQ\Tests\Support\TestBench;
 use NeuronCore\IQ\Tests\Support\Units\CatchesIQExceptions;
 use NeuronCore\IQ\Tests\Support\Units\Queued;
-use NeuronCore\IQ\Verb;
+use NeuronCore\IQ\Orchestration\Verb;
 
 use function array_map;
 

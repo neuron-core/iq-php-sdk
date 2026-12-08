@@ -10,7 +10,7 @@ use NeuronAI\HttpClient\HttpRequest;
 use NeuronAI\HttpClient\HttpResponse;
 use NeuronCore\IQ\Code;
 use NeuronCore\IQ\IQ;
-use NeuronCore\IQ\Runtime\PlatformClient;
+use NeuronCore\IQ\PlatformClient;
 use NeuronCore\IQ\Tests\Stub\Units\ScriptedHttpClient;
 use NeuronCore\IQ\Tests\Support\Units\CatchesIQExceptions;
 use NeuronCore\IQ\Tests\Support\Units\LocalPlatform;

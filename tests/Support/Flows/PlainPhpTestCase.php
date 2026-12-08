@@ -8,7 +8,7 @@ use NeuronAI\Exceptions\InputTranslationException;
 use NeuronAI\Exceptions\WorkflowRefusedException;
 use NeuronAI\Workflow\Workflow;
 use NeuronAI\Workflow\WorkflowState;
-use NeuronCore\IQ\ManagedWorkflow;
+use NeuronCore\IQ\Orchestration\ManagedWorkflow;
 use NeuronCore\IQ\Tests\Stub\Flows\OrderPlaced;
 use NeuronCore\IQ\Tests\Stub\Flows\OrderWorkflow;
 use NeuronCore\IQ\Tests\Support\TestBench;

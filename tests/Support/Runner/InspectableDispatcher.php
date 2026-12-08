@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace NeuronCore\IQ\Tests\Support\Runner;
 
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\Testing\FakeDispatcher;
 
 /**

@@ -12,10 +12,10 @@ use NeuronAI\HttpClient\StreamInterface;
 use NeuronAI\UniqueIdGenerator;
 use NeuronCore\IQ\Code;
 use NeuronCore\IQ\IQ;
-use NeuronCore\IQ\Outcome;
-use NeuronCore\IQ\Runtime\Protocol;
-use NeuronCore\IQ\Runtime\Signature;
-use NeuronCore\IQ\Verb;
+use NeuronCore\IQ\Orchestration\Outcome;
+use NeuronCore\IQ\Protocol;
+use NeuronCore\IQ\Orchestration\Runtime\Signature;
+use NeuronCore\IQ\Orchestration\Verb;
 use PHPUnit\Framework\Assert;
 
 use function array_column;

@@ -6,7 +6,7 @@ namespace NeuronCore\IQ\Tests\Support\InPlace;
 
 use NeuronAI\Workflow\RefusalReason;
 use NeuronAI\Workflow\WorkflowState;
-use NeuronCore\IQ\Outcome;
+use NeuronCore\IQ\Orchestration\Outcome;
 use NeuronCore\IQ\Tests\Stub\Matrix\Ending;
 use NeuronCore\IQ\Tests\Support\IQTestCase;
 use NeuronCore\IQ\Tests\Support\TestBench;

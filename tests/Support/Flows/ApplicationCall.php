@@ -8,7 +8,7 @@ use NeuronAI\Exceptions\RunInFlightException;
 use NeuronAI\Exceptions\WorkflowRefusedException;
 use NeuronAI\Workflow\WorkflowState;
 use NeuronCore\IQ\IQException;
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\IQ;
 use NeuronCore\IQ\Tests\Stub\Flows\OrderPlaced;
 use Throwable;

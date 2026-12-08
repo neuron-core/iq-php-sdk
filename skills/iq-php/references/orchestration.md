@@ -41,8 +41,8 @@ Lay these down in order. Each step is one file. The package and the API key are 
 
 ```php
 // src/RedisDispatcher.php
-use NeuronCore\IQ\DispatcherInterface;
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\DispatcherInterface;
+use NeuronCore\IQ\Orchestration\Invocation;
 
 class RedisDispatcher implements DispatcherInterface
 {
@@ -116,7 +116,7 @@ echo $response->body;
 // bin/worker.php
 use NeuronCore\IQ\IQException;
 use NeuronCore\IQ\Code;
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\Invocation;
 
 $iq = require __DIR__ . '/../bootstrap.php';
 $redis = new Redis();

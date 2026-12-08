@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace NeuronCore\IQ\Tests\Support\Concurrency;
 
-use NeuronCore\IQ\Invocation;
-use NeuronCore\IQ\Runtime\Origin;
-use NeuronCore\IQ\Verb;
+use NeuronCore\IQ\Orchestration\Invocation;
+use NeuronCore\IQ\Orchestration\Runtime\Origin;
+use NeuronCore\IQ\Orchestration\Verb;
 use PHPUnit\Framework\TestCase;
 
 use function extension_loaded;

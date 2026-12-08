@@ -37,7 +37,7 @@ stay updated whenever the package is updated through Composer;
 - Third: work out what kind of app this is. Look at composer.json
 and the project structure to see whether it is an application based on Laravel, Symfony, or legacy PHP,
 then activate the matching skill: iq-php, iq-laravel, or iq-symfony.
-Enable tracing first, then ask if you should go ahead with Evaluation + Dataset, and Orchestration.
+Enable tracing first, then ask if you should go ahead with Evaluation + Dataset, keep Orchestration for an advanced intergation.
 ```
 
 ## Installation
@@ -465,8 +465,8 @@ $iq = getenv('IQ_API_KEY') ? new IQ(getenv('IQ_API_KEY')) : null;
 The SDK never decides how your queue works. It hands each message to a dispatcher of yours:
 
 ```php
-use NeuronCore\IQ\DispatcherInterface;
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\DispatcherInterface;
+use NeuronCore\IQ\Orchestration\Invocation;
 
 class RedisDispatcher implements DispatcherInterface
 {
@@ -506,7 +506,7 @@ The SDK verifies the signature of every request and answers it by itself. Keep t
 // bin/worker.php
 use NeuronCore\IQ\IQException;
 use NeuronCore\IQ\Code;
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\Invocation;
 
 $iq = require __DIR__ . '/../bootstrap.php';
 $redis = new Redis();
@@ -665,7 +665,7 @@ For orchestration, `FakeDispatcher` stands in for your queue:
 ```php
 use NeuronAI\Workflow\Persistence\InMemoryPersistence;
 use NeuronCore\IQ\IQ;
-use NeuronCore\IQ\Outcome;
+use NeuronCore\IQ\Orchestration\Outcome;
 use NeuronCore\IQ\Testing\FakeDispatcher;
 use NeuronCore\IQ\Testing\FakePlatform;
 

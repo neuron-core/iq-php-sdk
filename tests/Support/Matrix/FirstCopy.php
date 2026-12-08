@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace NeuronCore\IQ\Tests\Support\Matrix;
 
-use NeuronCore\IQ\Outcome;
+use NeuronCore\IQ\Orchestration\Outcome;
 use NeuronCore\IQ\Tests\Stub\Matrix\Ending;
 
 /**

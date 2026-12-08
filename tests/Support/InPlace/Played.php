@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace NeuronCore\IQ\Tests\Support\InPlace;
 
 use NeuronAI\Workflow\WorkflowState;
-use NeuronCore\IQ\Invocation;
-use NeuronCore\IQ\Verb;
+use NeuronCore\IQ\Orchestration\Invocation;
+use NeuronCore\IQ\Orchestration\Verb;
 use PHPUnit\Framework\Assert;
 use Throwable;
 

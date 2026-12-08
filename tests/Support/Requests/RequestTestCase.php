@@ -9,7 +9,7 @@ use NeuronAI\HttpClient\HttpResponse;
 use NeuronAI\Workflow\Workflow;
 use NeuronCore\IQ\IQException;
 use NeuronCore\IQ\IQ;
-use NeuronCore\IQ\Report;
+use NeuronCore\IQ\Orchestration\Report;
 use NeuronCore\IQ\Tests\Stub\WaitingWorkflow;
 use NeuronCore\IQ\Tests\Support\Endpoint\EndpointTestCase;
 use NeuronCore\IQ\Tests\Support\Runner\InspectableDispatcher;

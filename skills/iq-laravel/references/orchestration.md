@@ -50,8 +50,12 @@ IQ_SIGNING_KEY=...    # verifies what the platform sends; without it the endpoin
 ```php
 'definitions' => [
     'support-agent' => App\Neuron\Agents\SupportAgent::class,
+
     // Versions of one workflow: new runs start on the highest; an older one stays until the sync lists it as retirable.
-    'order-fulfilment' => [1 => App\Neuron\Workflows\OrderWorkflow::class, 2 => App\Neuron\Workflows\OrderWorkflowV2::class],
+    'order-fulfilment' => [
+        1 => App\Neuron\Workflows\OrderWorkflow::class,
+        2 => App\Neuron\Workflows\OrderWorkflowV2::class
+    ],
 ],
 
 'lease_timeout' => 600,   // seconds; replaces the lease the class declares; must exceed the slowest node
@@ -287,7 +291,7 @@ Bind the SDK's `FakePlatform` as `iq.http` and give the application its signing 
 
 ```php
 use NeuronCore\IQ\IQ;
-use NeuronCore\IQ\Outcome;
+use NeuronCore\IQ\Orchestration\Outcome;
 use NeuronCore\IQ\Testing\FakePlatform;
 
 $platform = new FakePlatform();

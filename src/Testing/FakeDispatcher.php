@@ -6,11 +6,11 @@ namespace NeuronCore\IQ\Testing;
 
 use NeuronCore\IQ\IQException;
 use NeuronCore\IQ\Code;
-use NeuronCore\IQ\DispatcherInterface;
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\DispatcherInterface;
+use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\IQ;
-use NeuronCore\IQ\Report;
-use NeuronCore\IQ\Verb;
+use NeuronCore\IQ\Orchestration\Report;
+use NeuronCore\IQ\Orchestration\Verb;
 use PHPUnit\Framework\Assert;
 
 use function array_filter;

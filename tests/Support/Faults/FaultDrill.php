@@ -10,14 +10,14 @@ use LogicException;
 use NeuronAI\Workflow\Persistence\PersistenceInterface;
 use NeuronCore\IQ\IQException;
 use NeuronCore\IQ\Code;
-use NeuronCore\IQ\Invocation;
-use NeuronCore\IQ\Runtime\Origin;
+use NeuronCore\IQ\Orchestration\Invocation;
+use NeuronCore\IQ\Orchestration\Runtime\Origin;
 use NeuronCore\IQ\Tests\Stub\CompletingWorkflow;
 use NeuronCore\IQ\Tests\Stub\Faults\FaultyPersistence;
 use NeuronCore\IQ\Tests\Stub\FlakyWorkflow;
 use NeuronCore\IQ\Tests\Stub\WaitingWorkflow;
 use NeuronCore\IQ\Tests\Support\TestBench;
-use NeuronCore\IQ\Verb;
+use NeuronCore\IQ\Orchestration\Verb;
 
 use function array_count_values;
 use function array_reverse;

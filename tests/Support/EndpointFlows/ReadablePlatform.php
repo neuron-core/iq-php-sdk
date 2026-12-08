@@ -7,7 +7,7 @@ namespace NeuronCore\IQ\Tests\Support\EndpointFlows;
 use NeuronAI\HttpClient\HttpRequest;
 use NeuronAI\HttpClient\HttpResponse;
 use NeuronCore\IQ\IQ;
-use NeuronCore\IQ\Runtime\Protocol;
+use NeuronCore\IQ\Protocol;
 use NeuronCore\IQ\Testing\FakePlatform;
 
 use function array_column;

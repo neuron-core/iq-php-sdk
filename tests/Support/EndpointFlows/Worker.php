@@ -9,7 +9,7 @@ use NeuronAI\Exceptions\HttpException;
 use NeuronAI\HttpClient\HttpMethod;
 use NeuronAI\HttpClient\HttpRequest;
 use NeuronAI\HttpClient\HttpResponse;
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\Testing\FakePlatform;
 use PHPUnit\Framework\Assert;
 

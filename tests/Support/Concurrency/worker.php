@@ -12,7 +12,7 @@ namespace NeuronCore\IQ\Tests\Support\Concurrency;
 
 use DateTimeImmutable;
 use NeuronAI\Workflow\Persistence\PersistenceInterface;
-use NeuronCore\IQ\Invocation;
+use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\IQ;
 use NeuronCore\IQ\Tests\Stub\CompletingWorkflow;
 use NeuronCore\IQ\Tests\Stub\Concurrency\DyingPersistence;

@@ -32,7 +32,7 @@ use NeuronAI\Workflow\WorkflowStatus;
 use NeuronCore\IQ\Observability\IQListener;
 use NeuronCore\IQ\Observability\Trace;
 use NeuronCore\IQ\Observability\TraceExporter;
-use NeuronCore\IQ\Runtime\PlatformClient;
+use NeuronCore\IQ\PlatformClient;
 use NeuronCore\IQ\Tests\Stub\CompleteNode;
 use NeuronCore\IQ\Tests\Stub\CompletingWorkflow;
 use NeuronCore\IQ\Tests\Stub\FlakyWorkflow;

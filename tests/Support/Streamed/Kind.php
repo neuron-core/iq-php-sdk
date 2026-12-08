@@ -7,7 +7,7 @@ namespace NeuronCore\IQ\Tests\Support\Streamed;
 use NeuronAI\Workflow\Events\StartEvent;
 use NeuronAI\Workflow\Executor\ExecutionRequest;
 use NeuronCore\IQ\Tests\Stub\Streamed\TaleWorkflow;
-use NeuronCore\IQ\Verb;
+use NeuronCore\IQ\Orchestration\Verb;
 
 /**
  * The kinds of segment an application streams in its own process.
