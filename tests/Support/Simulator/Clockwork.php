@@ -10,11 +10,11 @@ use function max;
 use function usort;
 
 /**
- * The clock of the platform. One tick sends whatever is due: starts, wakes,
- * inspects and the abandons an operator asked for, one message at a time,
- * and treats each answer of the endpoint as the status table of appendix A
- * says. Nothing is sent to the application outside a tick, except the ping
- * of a sync.
+ * The clock of the platform. One tick sends whatever is due: wakes, inspects
+ * and the abandons an operator asked for, one message at a time, and treats
+ * each answer of the endpoint as the status table of appendix A says.
+ * Nothing is sent to the application outside a tick, except the ping of a
+ * sync.
  */
 final class Clockwork
 {
@@ -95,13 +95,12 @@ final class Clockwork
      */
     protected function take(array $run, array $step, float $now): ?int
     {
-        if ($step['action'] !== Plan::START && $this->wouldNameAnotherDefinition($run, $now)) {
+        if ($this->wouldNameAnotherDefinition($run, $now)) {
             return null;
         }
 
         return match ($step['action']) {
             Plan::ABANDON => $this->abandon($run, $now),
-            Plan::START => $this->start($run, $now),
             Plan::INSPECT => $this->ask($run, $step['reason'], $now),
             default => $this->wake($run, $step['reason'], $now),
         };
@@ -132,43 +131,6 @@ final class Clockwork
     }
 
     /**
-     * Rules 1 and 4: the start of a firing, with the run ID and the use-by time it keeps on every re-send.
-     * The use-by time is fixed when the start is first sent, so that a start which had to wait for the
-     * endpoint still gets its whole lifetime.
-     *
-     * @param array<string, mixed> $run
-     */
-    protected function start(array $run, float $now): ?int
-    {
-        $start = (array) $this->orders->startOf($run['run_id']);
-
-        if ($start['expires_at'] === null) {
-            $start['expires_at'] = (int) $now + $this->settings->whole('startLifetime');
-            $this->orders->update($start['invocation_id'], ['expires_at' => $start['expires_at']]);
-        }
-
-        if ($now >= $start['expires_at']) {
-            // Rule 13: a start is never sent after its use-by time.
-            $this->orders->update($start['invocation_id'], ['ended' => 'expired', 'due_at' => null]);
-
-            return null;
-        }
-
-        $answer = $this->endpoint->send(Orders::START, [
-            'protocol' => 1,
-            'verb' => Orders::START,
-            'invocationId' => $start['invocation_id'],
-            'definition' => $run['definition'],
-            'workflowId' => $run['workflow_id'],
-            'runId' => $run['run_id'],
-            'expiresAt' => $start['expires_at'],
-        ]);
-        $this->settle($start, $answer, $run, $now);
-
-        return $answer->status;
-    }
-
-    /**
      * Rule 2: the wake carries the run ID and the attempt of the snapshot the platform holds.
      *
      * @param array<string, mixed> $run
@@ -177,7 +139,7 @@ final class Clockwork
     protected function wake(array $run, string $purpose, float $now): int
     {
         $wake = $this->orders->wakeFor($run['run_id'], $run['attempt'], $purpose)
-            ?? $this->orders->issue(Orders::WAKE, $run['run_id'], $run['attempt'], $purpose, $now);
+            ?? $this->orders->issue($run['run_id'], $run['attempt'], $purpose, $now);
 
         $answer = $this->endpoint->send(Orders::WAKE, [
             'protocol' => 1,
@@ -194,7 +156,7 @@ final class Clockwork
     }
 
     /**
-     * The last column of the status table of appendix A, for an order.
+     * The last column of the status table of appendix A, for a wake.
      *
      * @param array<string, mixed> $order
      * @param array<string, mixed> $run
@@ -219,7 +181,7 @@ final class Clockwork
             case 400:
             case 405:
                 $fields['ended'] = "refused {$answer->status}";
-                $this->alertOnRefusal($order['verb'], $order['invocation_id'], $run, $now);
+                $this->alertOnRefusal(Orders::WAKE, $order['invocation_id'], $run, $now);
                 break;
             case 401:
                 // Deliveries stop and the timer is kept.
@@ -234,9 +196,9 @@ final class Clockwork
     }
 
     /**
-     * A 500, a 3xx, a timeout: nobody knows whether the order was queued. It is sent again a bounded number of
-     * times. After the last of them the order is not ended (rule 13): a person is told, and the order counts
-     * as accepted and silent. Rule 10 then asks about a wake and sends it again, and rule 12 asks about a start.
+     * A 500, a 3xx, a timeout: nobody knows whether the wake was queued. It is sent again a bounded number of
+     * times. After the last of them the wake is not ended (rule 13): a person is told, and the wake counts as
+     * accepted and silent. Rule 10 then asks about it and sends it again.
      *
      * @param array<string, mixed> $order
      * @param array<string, mixed> $run
@@ -253,7 +215,7 @@ final class Clockwork
         $this->alerts->raise(
             Alerts::UNANSWERED,
             $order['invocation_id'],
-            "The endpoint gave no usable answer to a {$order['verb']} {$uncertain} times: it counts as accepted and silent.",
+            "The endpoint gave no usable answer to a wake {$uncertain} times: it counts as accepted and silent.",
             $now,
             $run,
         );
@@ -321,7 +283,7 @@ final class Clockwork
         if ($run['abandon'] === 'asking') {
             $this->learnAfterAnAbandon($held, $showsTheRun, $answer['at']);
         } elseif (!$showsTheRun && $held['seen_at'] === null) {
-            $this->learnOfARunNeverSeen($held, $answer, $now);
+            $this->learnOfARunNeverSeen($held, $answer);
         }
     }
 
@@ -341,46 +303,28 @@ final class Clockwork
     }
 
     /**
-     * The answer shows no run, or another run, where no snapshot ever named this one.
+     * Section 7.7: the answer shows no run, or another run, where no snapshot ever named this one. The run has
+     * ended. Only a start that was never announced, that a report said was rejected as expired, and that no
+     * copy claimed, is known never to have run: none can any more, because its use-by time has passed. A run
+     * that was announced may have run, so it ends with no known outcome.
      *
      * @param array<string, mixed> $run
      * @param array<string, mixed> $answer
      */
-    protected function learnOfARunNeverSeen(array $run, array $answer, float $now): void
+    protected function learnOfARunNeverSeen(array $run, array $answer): void
     {
-        $start = $this->orders->startOf($run['run_id']);
+        $neverRan = $this->segments->lastAnnouncedOf($run['run_id']) === null
+            && $answer['claimed'] === false
+            && $this->segments->startExpired($run['run_id']);
 
-        if ($start === null) {
-            // Rule 7: a run the application started that no snapshot ever named has ended. Rule 12: only a start
-            // that expired in the queue and that no copy claimed is known never to have run.
-            $neverRan = $answer['claimed'] === false && $this->segments->startExpired($run['run_id']);
-            $this->runs->close($run['run_id'], $neverRan ? Runs::LOST : Runs::ENDED_UNKNOWN, $answer['at']);
-
-            return;
-        }
-
-        if ($answer['claimed'] === false) {
-            // Rule 13: no copy claimed the start, so the plan sends it again while its use-by time allows.
-            $this->runs->update($run['run_id'], ['unclaimed_at' => $now]);
-        }
-
-        if ($start['expires_at'] === null || $now < $start['expires_at'] + $this->settings->get('startSilence')) {
-            return;
-        }
-
-        // Rule 12. Unclaimed: no copy ran and none can any more. Claimed: it completed without a report, was
-        // abandoned, or stopped before its first write. An entry asked for too late may have been dropped.
-        $mayHaveRun = $answer['claimed'] !== false || $now > $start['expires_at'] + $this->settings->get('ledgerRetention');
-
-        $this->runs->update($run['run_id'], ['start_asked' => 1]);
-        $this->runs->close($run['run_id'], $mayHaveRun ? Runs::ENDED_UNKNOWN : Runs::LOST, $answer['at']);
+        $this->runs->close($run['run_id'], $neverRan ? Runs::LOST : Runs::ENDED_UNKNOWN, $answer['at']);
     }
 
     /**
-     * Rules 12 and 18: a 400 or a 405 shows nothing of the run. A run that another definition started holds
-     * the workflow ID, or someone else holds the signing key: a person is told and the question is never sent
-     * again. A start that stayed silent is not asked about any more; whatever else the platform wants to know
-     * of the run waits for the length of a periodic read.
+     * Rule 18 and section 7.7: a 400 or a 405 shows nothing of the run. A run that another definition started
+     * holds the workflow ID, or someone else holds the signing key: a person is told, and the run stays open.
+     * Whether the question is ever sent again is not settled: the simulator waits for the length of a periodic
+     * read before it asks anything more about the run.
      *
      * @param array<string, mixed> $run
      */
@@ -388,7 +332,6 @@ final class Clockwork
     {
         $this->alertOnRefusal(Plan::INSPECT, $run['run_id'], $run, $now);
         $this->runs->update($run['run_id'], [
-            'start_asked' => 1,
             'unread_at' => null,
             'abandon' => $run['abandon'] === 'asking' ? 'refused' : $run['abandon'],
             'ask_after' => $now + $this->settings->get('periodicRead'),
@@ -425,9 +368,8 @@ final class Clockwork
     }
 
     /**
-     * Rule 5: only because an operator asked. Rule 2: with the attempt the snapshot shows, and with none for
-     * a start the platform sent and no snapshot ever named. The operator is refused any other run no snapshot
-     * named.
+     * Rule 5: only because an operator asked. Rule 2: with the attempt the snapshot shows. The operator is
+     * refused a run no snapshot named, which leaves nothing to fence an abandon with.
      *
      * @param array<string, mixed> $run
      */
@@ -440,7 +382,8 @@ final class Clockwork
             'definition' => $run['definition'],
             'workflowId' => $run['workflow_id'],
             'runId' => $runId,
-        ] + ($run['seen_at'] === null ? [] : ['attempt' => $run['attempt']]));
+            'attempt' => $run['attempt'],
+        ]);
 
         match ($answer->status) {
             200 => $this->abandoned($run, $answer->fields, $now),
@@ -455,7 +398,7 @@ final class Clockwork
     }
 
     /**
-     * Rule 7: a 200 closes the run named in the abandon as abandoned, whether or not a snapshot ever named it.
+     * Rule 7: a 200 closes the run named in the abandon as abandoned.
      *
      * @param array<string, mixed> $run
      * @param array<string, mixed> $answer

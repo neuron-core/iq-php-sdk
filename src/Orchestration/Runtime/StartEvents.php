@@ -32,7 +32,8 @@ final class StartEvents
 {
     /**
      * The event a queued start ignites its run with: the one it carries, or
-     * the workflow's own.
+     * the workflow's own when it carries none, as an invocation built by hand
+     * may.
      *
      * @param string|null $carried the event of the invocation, PHP-serialized and base64-encoded
      * @throws IQException invalid_start, when the event breaks a rule

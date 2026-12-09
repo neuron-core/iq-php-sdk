@@ -104,7 +104,7 @@ class UnencodableEventNameTest extends QuestionsTestCase
     }
 
     /**
-     * The platform starts an order whose only node waits for an event of that name: a worker runs it and
+     * The application starts an order whose only node waits for an event of that name: a worker runs it and
      * attempt 1 is suspended.
      */
     protected function orderWaitingFor(string $backend, string $eventName): void

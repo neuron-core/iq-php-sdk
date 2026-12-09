@@ -6,21 +6,21 @@ namespace NeuronCore\IQ\Tests\Orchestration\EndToEnd;
 
 use NeuronCore\IQ\Tests\Support\EndToEnd\Deployment;
 use NeuronCore\IQ\Tests\Support\EndToEnd\EndToEndTestCase;
+use NeuronCore\IQ\Tests\Support\EndToEnd\Http;
 use NeuronCore\IQ\Tests\Support\EndToEnd\SimulatedPlatform;
 use NeuronCore\IQ\Tests\Support\EndToEnd\WireLog;
 use NeuronCore\IQ\Tests\Support\ExampleApp\AwaitPaymentNode;
 use NeuronCore\IQ\Tests\Support\ExampleApp\Faults;
 use NeuronCore\IQ\Tests\Support\ExampleApp\FaultyStore;
 use NeuronCore\IQ\Tests\Support\ExampleApp\OrderWorkflow;
-use NeuronCore\IQ\Tests\Support\ExampleApp\Shop;
 use NeuronCore\IQ\Tests\Support\ExampleApp\SpoolDispatcher;
 
 use function array_column;
 
 /**
  * An operator asks the platform simulator to abandon an order of the shop of
- * example (a), over real HTTP: rule 5 and the abandon answers of rule 7 of
- * appendix B of the design, against the real endpoint.
+ * example (a), over real HTTP: rules 2 and 5 and the abandon answers of rule
+ * 7 of appendix B of the design, against the real endpoint.
  */
 class AbandonTest extends EndToEndTestCase
 {
@@ -49,49 +49,29 @@ class AbandonTest extends EndToEndTestCase
         self::assertSame([1], array_column(array_column($this->platform()->wire()->of(WireLog::ABANDON), 'fields'), 'attempt'));
     }
 
-    public function test_a_start_abandoned_while_it_waits_in_the_queue_never_runs(): void
-    {
-        $runId = $this->platform()->fire(Shop::DEFINITION, self::workflowId())['runId'];
-        $this->platform()->tick();
-
-        $this->platform()->abandon($runId);
-        $abandoned = $this->platform()->await('the start is abandoned', fn (): array|false => $this->closed($runId));
-        $this->startWorkers();
-        $report = $this->platform()->await('a worker met the start', fn (): array|false => $this->platform()->wire()->of(WireLog::REPORT)[0]['fields'] ?? false);
-
-        self::assertSame('abandoned', $abandoned['state']);
-        self::assertSame(['rejected', 'already_claimed'], [$report['outcome'], $report['code']]);
-        self::assertSame(0, $this->deployment->shop->nodeRuns->timesEntered(AwaitPaymentNode::class, self::ORDER));
-        self::assertSame('abandoned', $this->platform()->run($runId)['state']);
-    }
-
-    /**
-     * The case appendix A of the design names and cannot tell apart: the abandon meets a start that a worker
-     * has claimed and whose run is about to appear. The endpoint answers 409 with no run, the platform
-     * inspects, sees none and closes the run as "ended, outcome unknown". The run then appears.
-     */
-    public function test_a_run_that_appears_after_its_abandon_was_closed_as_unknown_is_open_again_with_its_timer(): void
+    public function test_an_abandon_of_a_run_no_snapshot_has_named_yet_is_refused_and_the_run_carries_on(): void
     {
         // The first write of the worker is its claim. It stands before Neuron's first write of the run until the
-        // platform has settled the abandon.
+        // operator has been answered.
         $this->deployment->shop->faults->plan(FaultyStore::WRITE, Faults::PASS, Faults::HOLD);
         $this->startWorkers();
-        $runId = $this->platform()->fire(Shop::DEFINITION, self::workflowId())['runId'];
+        $runId = $this->checkout();
         $this->platform()->await(
-            'the worker claimed the start and stands before the first write of the run',
-            fn (): bool => $this->deployment->shop->faults->pending(FaultyStore::WRITE) === [],
+            'the worker announced and claimed the start, and stands before the first write of the run',
+            fn (): bool => $this->deployment->shop->faults->pending(FaultyStore::WRITE) === [] && $this->platform()->find($runId) !== null,
         );
 
-        $this->platform()->abandon($runId);
-        $closed = $this->platform()->await('the abandon is settled', fn (): array|false => $this->closed($runId));
+        $refused = Http::send('POST', $this->platform()->url() . '/_operator/abandons', ['runId' => $runId]);
         $this->deployment->shop->faults->release(FaultyStore::WRITE);
-        $open = $this->platform()->await('the run appeared', fn (): array|false => $this->platform()->run($runId)['run'] === null ? false : $this->platform()->run($runId));
+        $this->awaitTheOrderWaitsForItsPayment($runId);
+        $this->platform()->abandon($runId);
+        $abandoned = $this->platform()->await('the run is abandoned', fn (): array|false => $this->closed($runId));
 
-        self::assertSame([409, 'stale_run', null], $this->answerToTheAbandon());
-        self::assertSame('ended_unknown', $closed['state']);
-        self::assertSame(['open', 'suspended'], [$open['state'], $open['run']['status']]);
-        self::assertSame([null, ['wake']], [$open['abandon'], array_column($open['timers'], 'action')], 'The request of the operator is gone.');
-        self::assertSame($this->deployment->shop->runOf(self::workflowId()), $open['run']);
+        self::assertSame(422, $refused['status'], 'The platform holds no attempt to fence an abandon with.');
+        self::assertSame('abandoned', $abandoned['state']);
+        self::assertSame([1], array_column(array_column($this->platform()->wire()->of(WireLog::ABANDON), 'fields'), 'attempt'), 'Only the second request reached the endpoint.');
+        self::assertSame(1, $this->deployment->shop->nodeRuns->timesEntered(AwaitPaymentNode::class, self::ORDER));
+        self::assertNull($this->deployment->shop->runOf(self::workflowId()));
     }
 
     protected function platform(): SimulatedPlatform
@@ -106,14 +86,32 @@ class AbandonTest extends EndToEndTestCase
     }
 
     /**
-     * @return string the run ID of the order the platform started
+     * A customer checks out: the shop queues the start of the order.
+     *
+     * @return string the run ID the SDK minted
+     */
+    protected function checkout(): string
+    {
+        $checkout = $this->deployment->shop->checkout(self::ORDER, 'Leave it at the door.');
+        self::assertSame(202, $checkout['status'], 'The checkout did not queue the order.');
+
+        return (string) $checkout['body']['runId'];
+    }
+
+    /**
+     * @return string the run ID of the order the shop started
      */
     protected function theOrderWaitsForItsPayment(): string
     {
-        $runId = $this->platform()->fire(Shop::DEFINITION, self::workflowId())['runId'];
-        $this->platform()->await('the order waits for its payment', fn (): bool => ($this->platform()->run($runId)['run']['status'] ?? null) === 'suspended');
+        $runId = $this->checkout();
+        $this->awaitTheOrderWaitsForItsPayment($runId);
 
         return $runId;
+    }
+
+    protected function awaitTheOrderWaitsForItsPayment(string $runId): void
+    {
+        $this->platform()->await('the order waits for its payment', fn (): bool => ($this->platform()->find($runId)['run']['status'] ?? null) === 'suspended');
     }
 
     /**
@@ -124,16 +122,6 @@ class AbandonTest extends EndToEndTestCase
         $held = $this->platform()->run($runId);
 
         return $held['state'] === 'open' ? false : $held;
-    }
-
-    /**
-     * @return array{int, string|null, mixed} the status, the code and the run of the answer to the one abandon
-     */
-    protected function answerToTheAbandon(): array
-    {
-        [$abandon] = $this->platform()->wire()->of(WireLog::ABANDON);
-
-        return [$abandon['status'], $abandon['answer']['code'] ?? null, $abandon['answer']['run'] ?? null];
     }
 
     protected static function workflowId(): string

@@ -85,7 +85,7 @@ class NothingLeaksTest extends RequestTestCase
     {
         $this->shop($backend);
         $this->iq->register(self::DEFINITION, static fn (): Workflow => new SecretiveWorkflow());
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->work();
 
         $answer = $this->deliver($this->inspect());
@@ -108,7 +108,7 @@ class NothingLeaksTest extends RequestTestCase
                         throw new RuntimeException(self::FAILURE);
                     });
                 },
-                ['start' => 202, 'wake' => 202, 'inspect' => 200, 'abandon' => 503, 'ping' => 200],
+                ['wake' => 202, 'inspect' => 200, 'abandon' => 503, 'ping' => 200],
             ],
             'a factory that throws an Error' => [
                 static function (self $test): void {
@@ -116,7 +116,7 @@ class NothingLeaksTest extends RequestTestCase
                         throw new Error(self::FAILURE);
                     });
                 },
-                ['start' => 202, 'wake' => 202, 'inspect' => 200, 'abandon' => 503, 'ping' => 200],
+                ['wake' => 202, 'inspect' => 200, 'abandon' => 503, 'ping' => 200],
             ],
             'a persistence factory that throws' => [
                 static function (self $test): void {
@@ -124,7 +124,7 @@ class NothingLeaksTest extends RequestTestCase
                         throw new StoreUnavailable(self::FAILURE);
                     });
                 },
-                ['start' => 202, 'wake' => 202, 'inspect' => 200, 'abandon' => 503, 'ping' => 200],
+                ['wake' => 202, 'inspect' => 200, 'abandon' => 503, 'ping' => 200],
             ],
             'a store whose every operation throws' => [
                 static function (self $test): void {
@@ -134,19 +134,19 @@ class NothingLeaksTest extends RequestTestCase
                         static fn () => throw new StoreUnavailable(self::FAILURE),
                     ));
                 },
-                ['start' => 202, 'wake' => 202, 'inspect' => 200, 'abandon' => 503, 'ping' => 200],
+                ['wake' => 202, 'inspect' => 200, 'abandon' => 503, 'ping' => 200],
             ],
             'a queue that throws' => [
                 static function (self $test): void {
                     $test->iq->setDispatcher(new FailingQueue(new RuntimeException(self::FAILURE)));
                 },
-                ['start' => 503, 'wake' => 503, 'inspect' => 200, 'abandon' => 200, 'ping' => 200],
+                ['wake' => 503, 'inspect' => 200, 'abandon' => 200, 'ping' => 200],
             ],
             'an answer that cannot be encoded' => [
                 static function (self $test): void {
                     $test->iq->register(self::DEFINITION, static fn (): Workflow => new UnencodableRunWorkflow());
                 },
-                ['start' => 202, 'wake' => 202, 'inspect' => 500, 'abandon' => 500, 'ping' => 200],
+                ['wake' => 202, 'inspect' => 500, 'abandon' => 500, 'ping' => 200],
             ],
         ];
         $rows = [];
@@ -166,7 +166,6 @@ class NothingLeaksTest extends RequestTestCase
     protected function message(string $verb): array
     {
         return match ($verb) {
-            'start' => $this->start(),
             'wake' => $this->wake(attempt: 1),
             'inspect' => $this->inspect(self::RUN_ID),
             'abandon' => $this->abandon(),
@@ -182,7 +181,7 @@ class NothingLeaksTest extends RequestTestCase
      */
     protected function askAtEveryStageOfTheSecretiveRun(): array
     {
-        $this->deliver($this->start());
+        $this->queueStart();
         [$approval] = $this->work();
         $answers = $this->ask();
 

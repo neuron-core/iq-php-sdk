@@ -123,14 +123,14 @@ abstract class QuestionsTestCase extends EndpointTestCase
     }
 
     /**
-     * The platform sends a start whose worker claims it and then loses the store at Neuron's first write: the
-     * run ID is in the ledger and no run was created.
+     * A start the application dispatched, whose worker claims it and then loses the store at Neuron's first
+     * write: the run ID is in the ledger and no run was created.
      *
      * @return Report|IQException what invoke() returned or threw for the start
      */
     protected function startThatWasClaimedAndNeverRan(): Report|IQException
     {
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->failTheStoreAt(
             static fn (string $operation, string $partition): bool => $operation === 'initializeIfAbsent' && $partition === static::WORKFLOW_ID,
         );
@@ -170,8 +170,8 @@ abstract class QuestionsTestCase extends EndpointTestCase
     }
 
     /**
-     * The platform starts the order and a worker runs its first segment, which leaves the run suspended or
-     * failed, or completes it.
+     * The application dispatches the start of the order and a worker runs its first segment, which leaves the
+     * run suspended or failed, or completes it.
      *
      * @template TAnswer
      * @param Closure(): Workflow $factory
@@ -181,15 +181,15 @@ abstract class QuestionsTestCase extends EndpointTestCase
     protected function afterTheFirstSegmentOf(Closure $factory, ?Closure $ask = null): mixed
     {
         $this->bench->iq->register(static::DEFINITION, $factory);
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->settled = $this->work();
 
         return $ask instanceof Closure ? $ask() : null;
     }
 
     /**
-     * The platform starts the order and a worker executes it: the test asks from inside the only node, in the
-     * same process, while the run is running under its lease.
+     * The application dispatches the start of the order and a worker executes it: the test asks from inside the
+     * only node, in the same process, while the run is running under its lease.
      *
      * @template TAnswer
      * @param Closure(): TAnswer $ask
@@ -209,7 +209,7 @@ abstract class QuestionsTestCase extends EndpointTestCase
             static fn (): Workflow => new BusyWorkflow($executions, $whileExecuting),
             leaseTimeout: $lease,
         );
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->settled = $this->work();
 
         return $answer;
@@ -421,13 +421,13 @@ abstract class QuestionsTestCase extends EndpointTestCase
     /**
      * The platform orders the run that holds the workflow ID now abandoned.
      *
-     * @param int|null $attemptsAhead how far the attempt it sends is from the one the run is at; null: it sends none
+     * @param int $attemptsAhead how far the attempt it sends is from the one the run is at
      */
-    protected function abandonTheHolder(?int $attemptsAhead = 0): HttpResponse
+    protected function abandonTheHolder(int $attemptsAhead = 0): HttpResponse
     {
         $held = $this->storedRun();
 
-        return $this->deliver($this->abandon($held['runId'], $attemptsAhead === null ? null : $held['attempt'] + $attemptsAhead));
+        return $this->deliver($this->abandon($held['runId'], $held['attempt'] + $attemptsAhead));
     }
 
     /**

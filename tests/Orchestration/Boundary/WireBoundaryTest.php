@@ -7,6 +7,7 @@ namespace NeuronCore\IQ\Tests\Orchestration\Boundary;
 use NeuronAI\HttpClient\HttpMethod;
 use NeuronAI\Workflow\Persistence\PersistenceInterface;
 use NeuronAI\Workflow\Workflow;
+use NeuronCore\IQ\IQException;
 use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\Orchestration\Outcome;
 use NeuronCore\IQ\Orchestration\Report;
@@ -54,10 +55,10 @@ use const PHP_URL_PATH;
  * marker everywhere it keeps the application's data is driven through every
  * verb, and what the platform was sent is read back.
  *
- * The scenario plays one run the platform starts, with the platform
- * answering; one run the application starts with an event it carries, with
- * the platform refusing every announcement and report first, so that all of
- * them reach it from the queue; and the starts that never run.
+ * The scenario plays two runs the application starts: one with the
+ * platform answering, and one with an event it carries, with the platform
+ * refusing every announcement and report first, so that all of them reach
+ * it from the queue; and the starts that never run.
  */
 class WireBoundaryTest extends IQTestCase
 {
@@ -199,7 +200,7 @@ class WireBoundaryTest extends IQTestCase
         $bench = $this->benchOn(TestBench::IN_MEMORY);
         $bench->iq->register('nameless', static fn (): Workflow => (new Workflow())->addNode(new ThrowAnonymousNode()));
 
-        $bench->iq->invoke($this->start(Origin::PLATFORM, 'nameless', 'case:nameless'));
+        $bench->iq->invoke($this->start('nameless', 'case:nameless'));
 
         $errorClass = (string) $this->recorded($bench, self::REPORTS)[0]['errorClass'];
         $sent = 'The platform was sent the class name ' . json_encode($errorClass, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES) . '.';
@@ -222,8 +223,8 @@ class WireBoundaryTest extends IQTestCase
                 throw new NodeFailed(Markers::EXCEPTION);
             });
 
-        $this->playRun($this->start(Origin::PLATFORM, 'vault', 'case:1'), platformDown: false);
-        $this->playRun($this->start(Origin::APPLICATION, 'vault', 'case:2', ['event' => $this->carriedStart()]), platformDown: true);
+        $this->playRun($this->start('vault', 'case:1'), platformDown: false);
+        $this->playRun($this->start('vault', 'case:2', ['event' => $this->carriedStart()]), platformDown: true);
         $this->playTheStartsThatNeverRun();
 
         return $bench;
@@ -259,17 +260,31 @@ class WireBoundaryTest extends IQTestCase
         $iq = $this->bench->iq;
 
         // Rejected: no node of "greeting" handles the event the start carries.
-        $iq->invoke($this->start(Origin::APPLICATION, 'greeting', 'case:invalid', ['event' => $this->carriedStart()]));
+        $iq->invoke($this->start('greeting', 'case:invalid', ['event' => $this->carriedStart()]));
         // Rejected: past its use-by time.
-        $iq->invoke($this->start(Origin::PLATFORM, 'vault', 'case:late', ['expiresAt' => time() - 1]));
+        $iq->invoke($this->start('vault', 'case:late', ['expiresAt' => time() - 1]));
 
         // Aborted: the store fails at the claim.
         $this->fault = StoreFault::at(FaultMode::BeforeOperation, 1);
-        $iq->invoke($this->start(Origin::PLATFORM, 'vault', 'case:down'));
+        $this->abort($this->start('vault', 'case:down'));
         $this->fault = StoreFault::none();
 
         // Aborted: the factory throws.
-        $iq->invoke($this->start(Origin::PLATFORM, 'broken', 'case:broken'));
+        $this->abort($this->start('broken', 'case:broken'));
+    }
+
+    /**
+     * A start that is aborted before anything runs: invoke() reports it, then tells its worker by throwing.
+     */
+    protected function abort(Invocation $start): void
+    {
+        try {
+            $this->bench->iq->invoke($start);
+        } catch (IQException) {
+            return;
+        }
+
+        self::fail("The start '{$start->invocationId}' was not aborted.");
     }
 
     /**
@@ -291,14 +306,14 @@ class WireBoundaryTest extends IQTestCase
     }
 
     /**
-     * @param array<string, mixed> $more fields that replace the ones of a start the platform sends
+     * @param array<string, mixed> $more fields that replace the ones of a start the application dispatched
      */
-    protected function start(string $origin, string $definition, string $workflowId, array $more = []): Invocation
+    protected function start(string $definition, string $workflowId, array $more = []): Invocation
     {
         return Invocation::fromArray($more + [
             'invocationId' => 'inv_' . ++$this->invocations,
             'verb' => Verb::Start->value,
-            'origin' => $origin,
+            'origin' => Origin::APPLICATION,
             'definition' => $definition,
             'workflowId' => $workflowId,
             'runId' => '1-run-' . $this->invocations,

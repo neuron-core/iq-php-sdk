@@ -30,8 +30,9 @@ use const JSON_THROW_ON_ERROR;
  * design, or of another failure the design names, over real HTTP: the shop
  * of example (a) with its web server and its workers as processes, and the
  * platform simulator reacting by its own rules. The test makes the failure
- * happen, fires the trigger and looks at both sides: the store and the queue
- * of the shop, and the record, the wire and the alerts of the platform.
+ * happen, has a customer check out and looks at both sides: the store and
+ * the queue of the shop, and the record, the wire and the alerts of the
+ * platform.
  */
 abstract class FailureTableTestCase extends EndToEndTestCase
 {
@@ -100,7 +101,7 @@ abstract class FailureTableTestCase extends EndToEndTestCase
      */
     protected function assertNothingPlantedReachedThePlatform(): void
     {
-        $planted = [Confidential::STATE, Confidential::START_EVENT, Confidential::EXCEPTION, self::NOTE, self::PAYMENT_REFERENCE];
+        $planted = [Confidential::STATE, Confidential::EXCEPTION, self::NOTE, self::PAYMENT_REFERENCE];
         foreach ($this->shop->queue()->carried() as ['job' => $job]) {
             $message = json_decode($job, true, flags: JSON_THROW_ON_ERROR);
             $planted = [...$planted, ...array_values(array_filter([$message['payload'] ?? null, $message['event'] ?? null]))];
@@ -160,13 +161,16 @@ abstract class FailureTableTestCase extends EndToEndTestCase
     }
 
     /**
-     * A trigger of the platform fires for an order. The start leaves with the next tick.
+     * A customer checks out: the shop dispatches the start of the order on its queue.
      *
-     * @return string the run ID the platform minted
+     * @return string the run ID the SDK minted
      */
-    protected function fire(string $order): string
+    protected function checkout(string $order): string
     {
-        return $this->platform->fire(Shop::DEFINITION, self::workflowIdOf($order))['runId'];
+        $answer = $this->shop->checkout($order, self::NOTE);
+        self::assertSame(202, $answer['status'], 'The checkout did not queue the order.');
+
+        return $answer['body']['runId'];
     }
 
     /**
@@ -226,13 +230,13 @@ abstract class FailureTableTestCase extends EndToEndTestCase
     }
 
     /**
-     * The platform starts the order and a worker runs it to the wait for its payment.
+     * A customer checks out and a worker runs the order to the wait for its payment.
      *
      * @return string the run ID
      */
     protected function theOrderWaitsForItsPayment(string $order): string
     {
-        $runId = $this->fire($order);
+        $runId = $this->checkout($order);
         $this->awaitWait($runId, 'wait_for_event');
 
         return $runId;

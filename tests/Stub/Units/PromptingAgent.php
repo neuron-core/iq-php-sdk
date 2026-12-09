@@ -9,8 +9,8 @@ use NeuronAI\Agent\Events\AgentStartEvent;
 use NeuronAI\Chat\Messages\UserMessage;
 
 /**
- * An agent the platform can start: its startEvent() hook builds the prompt
- * from the thread ID.
+ * An agent whose startEvent() hook builds the prompt from the thread ID,
+ * used when a start carries no event.
  */
 class PromptingAgent extends Agent
 {

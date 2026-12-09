@@ -44,15 +44,15 @@ class HeadersTest extends RequestTestCase
     }
 
     #[DataProvider('backends')]
-    public function test_a_start_whose_headers_are_lists_of_values_is_queued_under_its_webhook_id(string $backend): void
+    public function test_a_wake_whose_headers_are_lists_of_values_is_queued_under_its_webhook_id(string $backend): void
     {
         $this->shop($backend);
-        $body = self::encode($this->start());
+        $body = self::encode($this->wake(1));
 
-        $answer = $this->post($body, array_map(static fn (string $value): array => [$value], $this->signed($body, 'inv_start')));
+        $answer = $this->post($body, array_map(static fn (string $value): array => [$value], $this->signed($body, 'inv_wake_1')));
 
         self::assertSame(202, $answer->statusCode);
-        self::assertSame(['inv_start'], array_map(static fn (Invocation $queued): string => $queued->invocationId, $this->queue->dispatched()));
+        self::assertSame(['inv_wake_1'], array_map(static fn (Invocation $queued): string => $queued->invocationId, $this->queue->dispatched()));
     }
 
     #[DataProvider('backends')]
@@ -81,9 +81,9 @@ class HeadersTest extends RequestTestCase
     public function test_a_header_whose_value_holds_no_string_is_no_header(string $backend, string $name, mixed $value): void
     {
         $this->shop($backend);
-        $body = self::encode($this->start());
+        $body = self::encode($this->wake(1));
 
-        $answer = $this->post($body, [$name => $value] + $this->signed($body, 'inv_start'));
+        $answer = $this->post($body, [$name => $value] + $this->signed($body, 'inv_wake_1'));
 
         self::assertSame(self::INVALID_SIGNATURE, self::statusAndBody($answer));
         $this->assertNothingWasDone();
@@ -93,9 +93,9 @@ class HeadersTest extends RequestTestCase
     public function test_a_webhook_id_given_as_several_values_is_not_the_id_that_was_signed(string $backend): void
     {
         $this->shop($backend);
-        $body = self::encode($this->start());
+        $body = self::encode($this->wake(1));
 
-        $answer = $this->post($body, ['webhook-id' => ['inv_start', 'inv_start']] + $this->signed($body, 'inv_start'));
+        $answer = $this->post($body, ['webhook-id' => ['inv_wake_1', 'inv_wake_1']] + $this->signed($body, 'inv_wake_1'));
 
         self::assertSame(self::INVALID_SIGNATURE, self::statusAndBody($answer));
         $this->assertNothingWasDone();
@@ -105,9 +105,9 @@ class HeadersTest extends RequestTestCase
     public function test_a_valid_signature_folded_before_another_with_a_comma_is_not_recognised(string $backend): void
     {
         $this->shop($backend);
-        $body = self::encode($this->start());
-        $headers = $this->signed($body, 'inv_start');
-        $another = self::signature('a key retired last month', 'inv_start', $headers['webhook-timestamp'], $body);
+        $body = self::encode($this->wake(1));
+        $headers = $this->signed($body, 'inv_wake_1');
+        $another = self::signature('a key retired last month', 'inv_wake_1', $headers['webhook-timestamp'], $body);
 
         $answer = $this->post($body, ['webhook-signature' => "{$headers['webhook-signature']}, {$another}"] + $headers);
 

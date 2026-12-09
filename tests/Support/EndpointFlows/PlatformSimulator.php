@@ -20,34 +20,28 @@ use function max;
 use function time;
 
 /**
- * IQ for one run, as appendix B of the design asks it to behave
- * (rules 8 to 11 and the aborted start of rule 13, with rules 6 and 7 as far
- * as they need them). It reaches the application only through deliver() and
- * wake() of the fake platform, and decides only from what the fake recorded
- * and from the answers to its own inspects. It sends every message twice.
+ * IQ for the one run the application starts under a workflow ID, as appendix
+ * B of the design asks it to behave (rules 8 to 11, with rules 6 and 7 as far
+ * as they need them). It learns the run from the notices of the application,
+ * reaches the application only through deliver() and wake() of the fake
+ * platform, and decides only from what the fake recorded and from the answers
+ * to its own inspects. It sends every message twice.
  *
- * Not played: a start that stays open (rule 12), the other re-sends of rule
- * 13, which follow an answer of the endpoint, the periodic read of a wait
- * with no timer (rule 14) and a retry policy that gives up.
+ * Not played: the questions of section 7.7 about a run no snapshot has named,
+ * the re-sends of rule 13, which follow an answer of the endpoint, the
+ * periodic read of a wait with no timer (rule 14) and a retry policy that
+ * gives up.
  */
 final class PlatformSimulator
 {
-    /** Seconds a start can be used for: 600 to 3600. */
-    protected const START_LIFETIME = 900;
-
     /** Rule 8: seconds before a timer that came too early by the application's clock is woken again: 1 to 60. */
     protected const EARLY_TIMER_RETRY = 30;
 
     /** Rule 10: seconds a wake may stay without an announcement before it is sent again. */
     protected const WAKE_SILENCE = 900;
 
-    public readonly string $runId;
-
-    /** @var array<string, mixed> the start the platform issued, as it is sent every time */
-    protected array $start = [];
-
-    /** Whether the last report of the start said it was aborted before any copy of it was claimed. */
-    protected bool $startAborted = false;
+    /** The run ID of the first notice about the workflow ID; null while the application has sent none. */
+    protected ?string $runId = null;
 
     /** @var array<string, mixed>|null the run, as the newest snapshot that was read shows it */
     protected ?array $run = null;
@@ -70,7 +64,6 @@ final class PlatformSimulator
     protected ?int $resumesAt = null;
 
     /**
-     * @param int $version the current version of the definition, which a sync would have published
      * @param int $clockAhead seconds the clock of the platform runs ahead of the application's
      */
     public function __construct(
@@ -78,28 +71,8 @@ final class PlatformSimulator
         protected IQ $endpoint,
         protected string $definition,
         protected string $workflowId,
-        int $version = 1,
         protected int $clockAhead = 0,
     ) {
-        // Rule 1: a run ID is never used twice.
-        $this->runId = $version . '-' . UniqueIdGenerator::generateUUID();
-    }
-
-    /**
-     * A trigger fires: one start (rule 4), with the use-by time it keeps for the life of its run ID.
-     */
-    public function start(): void
-    {
-        $this->start = [
-            'verb' => 'start',
-            'invocationId' => UniqueIdGenerator::generateId('inv_'),
-            'definition' => $this->definition,
-            'workflowId' => $this->workflowId,
-            'runId' => $this->runId,
-            'expiresAt' => $this->clock() + self::START_LIFETIME,
-        ];
-
-        $this->send($this->start);
     }
 
     /**
@@ -111,14 +84,6 @@ final class PlatformSimulator
 
         if ($this->closed) {
             return Move::Closed;
-        }
-
-        // Rule 13: only what can be sent again, and a start never after its use-by time.
-        if ($this->startAborted && $this->run === null && $this->clock() < $this->start['expiresAt']) {
-            $this->startAborted = false;
-            $this->send($this->start);
-
-            return Move::SentStartAgain;
         }
 
         $silenceEnds = $this->silenceEnds();
@@ -150,16 +115,12 @@ final class PlatformSimulator
     protected function hear(): void
     {
         $reports = $this->about($this->platform->reports());
+        $this->runId ??= ([...$this->about($this->platform->announcements()), ...$reports][0]['runId'] ?? null);
 
         foreach (array_slice($reports, $this->heard) as $report) {
             $this->shown = false;
             // Rule 7: a report closes the run named by its runId when its outcome is completed.
             $this->closed = $this->closed || ($report['runId'] === $this->runId && $report['outcome'] === 'completed');
-
-            if ($report['runId'] === $this->runId && $report['verb'] === 'start') {
-                // Rule 13: in an aborted report a "claimed" that is null is sent again like a false.
-                $this->startAborted = $report['outcome'] === 'aborted' && $report['claimed'] !== true;
-            }
 
             // Rule 6: a report whose snapshot was not read carries none.
             if ($report['snapshotRead']) {

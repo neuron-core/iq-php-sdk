@@ -16,9 +16,9 @@ use function json_decode;
 
 /**
  * What the application sends the platform: a sync, an announcement or a
- * report. Rule 15: only coordination data is kept, "recorded" is answered
- * only after a durable write, and a run the platform did not start is
- * accepted like any other.
+ * report. Rule 15: only coordination data is kept, and "recorded" is
+ * answered only after a durable write. The platform starts no run: it
+ * learns of every run from these messages.
  */
 final class Intake
 {
@@ -27,9 +27,6 @@ final class Intake
     public const ANNOUNCEMENT = 'announcement';
 
     public const REPORT = 'report';
-
-    /** Rule 7: a start reported "rejected" with one of these never runs under its run ID. */
-    protected const FINAL_REJECTIONS = ['expired', 'invalid_start'];
 
     public function __construct(
         protected Database $database,
@@ -244,8 +241,8 @@ final class Intake
             );
         }
 
-        if ($report['verb'] === Orders::START) {
-            $this->startReported($report, $claimed, $now);
+        if ($report['verb'] === Segments::START) {
+            $this->startReported($report, $claimed);
         }
 
         if ($report['verb'] === Orders::WAKE && $report['outcome'] === 'rejected') {
@@ -265,7 +262,6 @@ final class Intake
         $shown = $report['snapshotRead'] ? $report['run'] : null;
 
         return $wake !== null
-            && $wake['verb'] === Orders::WAKE
             && $report['outcome'] === 'suspended'
             && $report['executedAttempt'] === null
             && ($shown['runId'] ?? null) === $wake['run_id']
@@ -274,39 +270,22 @@ final class Intake
     }
 
     /**
-     * Rule 7. A start reported refused, rejected as expired or invalid, or aborted after its claim is never
-     * sent again. When no snapshot ever named its run and the run is open, it never runs under that run ID:
-     * it is spent. Its code is shown to an operator when the platform issued the start; a start the
-     * application issued has no operator. "expired" says only that this copy did not run: the start stays
-     * open and is asked about (rule 12).
+     * Section 7.7. A start of the application reported refused, rejected as invalid, or aborted after its
+     * claim never runs under its run ID: when no snapshot ever named its run and the run is open, it is spent.
+     * "expired" says only that this copy did not run: the run stays open and is asked about.
      *
      * @param array<string, mixed> $report
      */
-    protected function startReported(array $report, ?bool $claimed, float $now): void
+    protected function startReported(array $report, ?bool $claimed): void
     {
         $run = (array) $this->runs->find($report['runId']);
-        $showsTheRun = $report['snapshotRead'] && ($report['run']['runId'] ?? null) === $report['runId'];
-
-        if ($report['outcome'] === 'observed' && $claimed === false && !$showsTheRun) {
-            // Rule 13: no copy claimed the start, so the platform may send its own again.
-            $this->runs->update($report['runId'], ['unclaimed_at' => $now]);
-        }
 
         $neverRuns = $report['outcome'] === 'refused'
-            || ($report['outcome'] === 'rejected' && in_array($report['code'], self::FINAL_REJECTIONS, true))
+            || ($report['outcome'] === 'rejected' && $report['code'] === 'invalid_start')
             || ($report['outcome'] === 'aborted' && $claimed === true);
 
-        if (!$neverRuns) {
-            return;
-        }
-
-        $start = $this->orders->startOf($report['runId']);
-        if ($start !== null) {
-            $this->orders->update($start['invocation_id'], ['ended' => "reported {$report['outcome']}", 'due_at' => null]);
-        }
-
-        if ($report['code'] !== 'expired' && $run['seen_at'] === null && $run['closed_as'] === null) {
-            $this->runs->close($report['runId'], Runs::SPENT, $report['at'], $start === null ? null : $report['code']);
+        if ($neverRuns && $run['seen_at'] === null && $run['closed_as'] === null) {
+            $this->runs->close($report['runId'], Runs::SPENT, $report['at']);
         }
     }
 
@@ -332,7 +311,7 @@ final class Intake
     }
 
     /**
-     * Rule 18: an announcement, or a report, of a platform order the platform never issued.
+     * Rule 18: an announcement, or a report, of a wake the platform never issued.
      *
      * @param array<string, mixed> $notice
      * @param array<string, mixed> $run

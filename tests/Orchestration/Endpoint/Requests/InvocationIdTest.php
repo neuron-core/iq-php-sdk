@@ -13,33 +13,21 @@ use function str_repeat;
 
 /**
  * "For a platform message the invocation ID equals the webhook-id header":
- * the ID a start or a wake carries in its body must be the one its signature
- * covers. A question and an abandon carry none.
+ * the ID a wake carries in its body must be the one its signature covers. A
+ * question and an abandon carry none.
  */
 class InvocationIdTest extends RequestTestCase
 {
-    #[DataProvider('queuedVerbs')]
-    public function test_a_start_and_a_wake_are_queued_under_the_webhook_id_they_were_signed_with(string $backend, string $verb): void
+    #[DataProvider('backends')]
+    public function test_a_wake_is_queued_under_the_webhook_id_it_was_signed_with(string $backend): void
     {
         $this->shop($backend);
-        $body = self::encode(['invocationId' => 'inv_01JB7K4T9QW2'] + $this->message($verb));
+        $body = self::encode(['invocationId' => 'inv_01JB7K4T9QW2'] + $this->wake(attempt: 1));
 
         $answer = $this->post($body, $this->signed($body, 'inv_01JB7K4T9QW2'));
 
         self::assertSame(202, $answer->statusCode);
         self::assertSame(['inv_01JB7K4T9QW2'], array_map(static fn (Invocation $queued): string => $queued->invocationId, $this->queue->dispatched()));
-    }
-
-    #[DataProvider('webhookIdsOfAnotherMessage')]
-    public function test_a_start_whose_invocation_id_is_not_its_webhook_id_is_answered_400_invalid_request_and_does_nothing(string $backend, string $webhookId): void
-    {
-        $this->shop($backend);
-        $body = self::encode(['invocationId' => 'inv_01JB7K4T9QW2'] + $this->start());
-
-        $answer = $this->post($body, $this->signed($body, $webhookId));
-
-        self::assertSame(self::INVALID_REQUEST, self::statusAndBody($answer));
-        $this->assertNothingWasDone();
     }
 
     #[DataProvider('webhookIdsOfAnotherMessage')]
@@ -63,14 +51,6 @@ class InvocationIdTest extends RequestTestCase
         $answer = $this->post($body, $this->signed($body, $webhookId));
 
         self::assertSame(200, $answer->statusCode);
-    }
-
-    /**
-     * @return array<string, array<int, mixed>>
-     */
-    public static function queuedVerbs(): array
-    {
-        return self::onEveryBackend(['a start' => ['start'], 'a wake' => ['wake']]);
     }
 
     /**
@@ -111,8 +91,6 @@ class InvocationIdTest extends RequestTestCase
     protected function message(string $verb): array
     {
         return match ($verb) {
-            'start' => $this->start(),
-            'wake' => $this->wake(attempt: 1),
             'inspect' => $this->inspect(self::RUN_ID),
             'abandon' => $this->abandon(),
             default => ['verb' => 'ping'],

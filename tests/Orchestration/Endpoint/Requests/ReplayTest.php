@@ -8,10 +8,8 @@ use DateTimeImmutable;
 use NeuronAI\Workflow\RefusalReason;
 use NeuronAI\Workflow\Workflow;
 use NeuronCore\IQ\IQException;
-use NeuronCore\IQ\Code;
 use NeuronCore\IQ\Orchestration\Outcome;
 use NeuronCore\IQ\Orchestration\Report;
-use NeuronCore\IQ\Tests\Stub\CompletingWorkflow;
 use NeuronCore\IQ\Tests\Stub\WaitingWorkflow;
 use NeuronCore\IQ\Tests\Support\Requests\RequestTestCase;
 use NeuronCore\IQ\Tests\Support\TestBench;
@@ -21,56 +19,22 @@ use function array_map;
 use function time;
 
 /**
- * Rows 1, 2, 4 and 17 of "When things go wrong": a request the platform
- * signed, sent again byte for byte inside the signature window, verifies and
- * is queued again. The copy is harmless: a worker refuses it and runs nothing.
+ * Rows 4 and 17 of "When things go wrong": a wake the platform signed, sent
+ * again byte for byte inside the signature window, verifies and is queued
+ * again. The copy is harmless: a worker refuses it and runs nothing.
  */
 class ReplayTest extends RequestTestCase
 {
     #[DataProvider('backends')]
-    public function test_a_start_replayed_inside_the_window_is_queued_again(string $backend): void
+    public function test_a_wake_replayed_inside_the_window_is_queued_again(string $backend): void
     {
         $this->shop($backend);
-        $body = self::encode($this->start());
-        $headers = $this->signed($body, 'inv_start', time() - 200);
+        $body = self::encode($this->wake(attempt: 1));
+        $headers = $this->signed($body, 'inv_wake_1', time() - 200);
 
         $answers = [$this->post($body, $headers), $this->post($body, $headers)];
 
         self::assertSame([202, 202, 2], [$answers[0]->statusCode, $answers[1]->statusCode, $this->done()['messages queued']]);
-    }
-
-    #[DataProvider('backends')]
-    public function test_the_copy_of_a_replayed_start_reports_already_claimed_and_runs_nothing(string $backend): void
-    {
-        $bench = $this->shop($backend);
-        $body = self::encode($this->start());
-        $headers = $this->signed($body, 'inv_start');
-        $this->post($body, $headers);
-        $this->post($body, $headers);
-
-        $reports = $this->work();
-
-        self::assertSame([[Outcome::Suspended, null], [Outcome::Rejected, Code::AlreadyClaimed->value]], self::outcomesOf($reports));
-        self::assertSame(1, $bench->executions->total());
-    }
-
-    #[DataProvider('backends')]
-    public function test_a_start_replayed_after_its_run_completed_reports_already_claimed_and_runs_nothing(string $backend): void
-    {
-        $bench = $this->shop($backend);
-        $executions = $bench->executions;
-        $this->iq->register(self::DEFINITION, static fn (): Workflow => new CompletingWorkflow($executions));
-        $body = self::encode($this->start());
-        $headers = $this->signed($body, 'inv_start');
-        $this->post($body, $headers);
-        $completed = $this->work();
-
-        $answer = $this->post($body, $headers);
-        $copy = $this->work();
-
-        self::assertSame(202, $answer->statusCode);
-        self::assertSame([[Outcome::Completed, null], [Outcome::Rejected, Code::AlreadyClaimed->value]], self::outcomesOf([...$completed, ...$copy]));
-        self::assertSame(1, $executions->total());
     }
 
     #[DataProvider('backends')]
@@ -127,7 +91,7 @@ class ReplayTest extends RequestTestCase
     }
 
     /**
-     * The platform started the order and a worker ran its first segment: attempt 1 waits for a payment whose
+     * The application started the order and a worker ran its first segment: attempt 1 waits for a payment whose
      * deadline has passed, so a wake continues the run to its timer, which is due, and the next one completes it.
      */
     protected function orderWhosePaymentIsOverdue(string $backend): TestBench
@@ -135,7 +99,7 @@ class ReplayTest extends RequestTestCase
         $bench = $this->shop($backend);
         $executions = $bench->executions;
         $this->iq->register(self::DEFINITION, static fn (): Workflow => new WaitingWorkflow($executions, new DateTimeImmutable('-1 minute')));
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->work();
 
         return $bench;

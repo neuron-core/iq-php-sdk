@@ -60,7 +60,7 @@ class WorkerLoopTest extends EndToEndTestCase
         $this->deployment->shop->retryLater();
 
         $held = $this->deployment->platform->await('the platform holds the run of the checkout', $this->heldByThePlatform(...));
-        self::assertSame(['application', 'suspended'], [$held['origin'], $held['run']['status'] ?? null]);
+        self::assertSame('suspended', $held['run']['status'] ?? null);
         self::assertSame($this->deployment->shop->runOf(self::workflowId()), $held['run']);
     }
 

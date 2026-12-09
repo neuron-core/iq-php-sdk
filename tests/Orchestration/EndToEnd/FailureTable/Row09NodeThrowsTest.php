@@ -31,7 +31,7 @@ class Row09NodeThrowsTest extends FailureTableTestCase
     {
         $this->shop->faults->plan('await-payment.' . self::ORDER, Faults::FAIL);
         $this->startWorkers();
-        $runId = $this->fire(self::ORDER);
+        $runId = $this->checkout(self::ORDER);
         $failed = $this->awaitReport(self::ORDER, 'failed');
         $this->awaitWait($runId, 'wait_for_event');
 
@@ -51,7 +51,7 @@ class Row09NodeThrowsTest extends FailureTableTestCase
     {
         $this->shop->faults->plan('await-payment.' . self::ORDER, Faults::FAIL, Faults::FAIL);
         $this->startWorkers();
-        $runId = $this->fire(self::ORDER);
+        $runId = $this->checkout(self::ORDER);
         $this->await('the retry failed too', fn (): bool => count($this->reports(self::ORDER, 'failed')) === 2);
         $this->await('a person is told', fn (): bool => $this->platform->alerts() !== []);
 

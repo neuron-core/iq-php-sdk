@@ -73,7 +73,7 @@ final class ScriptedEndpoint
     /**
      * Script the answer to the next message of a verb that has no answer scripted yet.
      *
-     * @param string $verb start, wake, inspect, abandon or ping
+     * @param string $verb wake, inspect, abandon or ping
      * @param array<string, mixed> $body
      * @param array<string, string> $headers
      * @param float $delay seconds the endpoint waits before it answers

@@ -30,13 +30,12 @@ final class FaultSweep
 
     /**
      * @param string $definition one of those FaultDrill registers
-     * @param string $origin who issues the start
      * @param int $ordersBefore how many orders of the run are delivered cleanly before the one under test: 0 tests
      *                          the start, 1 the wake or the signal that follows it
      */
-    public static function play(string $backend, FaultMode $mode, string $definition, string $origin, int $ordersBefore): self
+    public static function play(string $backend, FaultMode $mode, string $definition, int $ordersBefore): self
     {
-        $drill = static fn (): FaultDrill => new FaultDrill($backend, $definition, $origin);
+        $drill = static fn (): FaultDrill => new FaultDrill($backend, $definition);
         $exposed = self::exposure($drill(), $mode, $ordersBefore);
         $drills = [];
 

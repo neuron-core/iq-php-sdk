@@ -20,7 +20,7 @@ use function unserialize;
 final class Invocation
 {
     /**
-     * The last four fields exist only in your queue and are never read from the wire.
+     * The last five fields exist only in your queue and are never read from the wire.
      *
      * @internal the SDK builds its own invocations; a worker rebuilds one with fromArray()
      *

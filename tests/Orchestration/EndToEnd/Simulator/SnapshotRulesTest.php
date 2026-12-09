@@ -107,18 +107,17 @@ class SnapshotRulesTest extends SimulatorTestCase
         $this->assertAnUnreadAnswerIsFollowedUp('segment_silence');
     }
 
-    public function test_an_unread_answer_to_the_question_about_a_silent_start_is_asked_for_again_after_the_follow_up_delay(): void
+    public function test_an_unread_answer_to_the_question_about_a_run_no_snapshot_named_is_asked_for_again_after_the_follow_up_delay(): void
     {
-        $this->startByThePlatform();
-        $this->timePasses(self::START_LIFETIME + self::START_SILENCE);
+        $this->startOfTheApplicationRejectedAsExpired();
 
-        $this->assertAnUnreadAnswerIsFollowedUp('start_silence');
+        $this->assertAnUnreadAnswerIsFollowedUp('never_seen');
     }
 
     public function test_an_unread_answer_to_the_question_after_an_abandon_is_asked_for_again_after_the_follow_up_delay(): void
     {
-        $runId = $this->startByThePlatform();
-        $this->abandonIsAnswered409('stale_run', null);
+        $runId = $this->runOfTheApplication();
+        $this->abandonIsAnswered409('stale_run', null, $this->held($runId)['seenAt']);
         $this->platform->abandon($runId);
         $this->tick();
 
@@ -209,7 +208,7 @@ class SnapshotRulesTest extends SimulatorTestCase
 
     public function test_a_snapshot_that_shows_no_run_closes_nothing_of_a_run_no_snapshot_ever_named(): void
     {
-        $runId = $this->startByThePlatform();
+        $runId = $this->announcedAndSilentSince(time() + 60);
 
         $this->snapshotArrives(self::runId(), null, ['at' => time() + 1]);
 
@@ -298,8 +297,7 @@ class SnapshotRulesTest extends SimulatorTestCase
 
     public function test_a_snapshot_that_names_it_later_opens_again_a_start_that_was_closed_as_lost(): void
     {
-        $runId = $this->startByThePlatform();
-        $this->timePasses(self::START_LIFETIME + self::START_SILENCE);
+        $runId = $this->startOfTheApplicationRejectedAsExpired();
         $this->endpoint->showNext(null, false);
         $this->tick();
         $closedAs = $this->held($runId)['state'];
@@ -311,12 +309,13 @@ class SnapshotRulesTest extends SimulatorTestCase
 
     public function test_a_snapshot_that_names_it_later_opens_again_a_start_that_was_spent(): void
     {
-        $runId = $this->startByThePlatform();
-        $this->reportOfThePlatformStart($runId, 'refused', ['code' => 'run_in_flight', 'claimed' => true]);
+        $runId = self::runId();
+        $this->reportOfTheStart($runId, 'refused', ['code' => 'run_in_flight', 'claimed' => false]);
+        $spent = $this->held($runId)['state'];
 
         $this->snapshotArrives($runId, Shown::suspended($runId, 1, null), ['at' => time() + 1]);
 
-        self::assertSame(['open', null], [$this->held($runId)['state'], $this->held($runId)['code']]);
+        self::assertSame(['spent', 'open'], [$spent, $this->held($runId)['state']]);
     }
 
     public function test_a_snapshot_that_names_it_later_does_not_open_again_a_run_that_completed(): void
@@ -470,6 +469,18 @@ class SnapshotRulesTest extends SimulatorTestCase
         self::assertSame('ended_unknown', $this->held($runId)['state']);
     }
 
+    public function test_a_start_of_the_application_that_expired_after_it_was_announced_ends_with_no_known_outcome_when_no_copy_claimed_it(): void
+    {
+        $runId = self::runId();
+        $segment = ['invocationId' => 'inv_start_of_the_shop', 'at' => time() - 1];
+        $this->application->announce($runId, self::WORKFLOW_ID, $segment + ['leaseSeconds' => 1]);
+        $this->application->report($runId, self::WORKFLOW_ID, 'rejected', null, $segment + ['code' => 'expired']);
+        $this->endpoint->showNext(null, false);
+
+        self::assertSame(['inspect never_seen: 200'], $this->tick());
+        self::assertSame('ended_unknown', $this->held($runId)['state']);
+    }
+
     public function test_an_announcement_with_a_later_at_opens_it_again(): void
     {
         $runId = $this->announcedAndSilentSince(time() - 1);
@@ -500,32 +511,15 @@ class SnapshotRulesTest extends SimulatorTestCase
         self::assertSame('completed', $this->held($runId)['state']);
     }
 
-    public function test_an_announcement_does_not_reopen_a_start_of_the_platform_that_was_closed_as_unknown(): void
-    {
-        $runId = $this->startByThePlatform();
-        $this->timePasses(self::START_LIFETIME + self::START_SILENCE);
-        $this->endpoint->showNext(null, true);
-        $this->tick();
-
-        // The queue delivers the start once more: the copy posts its announcement before it is rejected.
-        $this->application->announce($runId, self::WORKFLOW_ID, [
-            'invocationId' => $this->sent(WireLog::START)[0]['invocationId'],
-            'origin' => 'platform',
-            'at' => time() + 5,
-        ]);
-
-        self::assertSame('ended_unknown', $this->held($runId)['state']);
-    }
-
     // ----------------------------------------------------------------
     // Rule 7: the reports of a start that close nothing, or spend it
     // ----------------------------------------------------------------
 
-    public function test_a_start_rejected_as_already_claimed_closes_nothing_and_is_not_sent_again(): void
+    public function test_a_start_rejected_as_already_claimed_closes_nothing(): void
     {
-        $runId = $this->startByThePlatform();
+        $runId = self::runId();
 
-        $this->reportOfThePlatformStart($runId, 'rejected', ['code' => 'already_claimed', 'claimed' => true]);
+        $this->reportOfTheStart($runId, 'rejected', ['code' => 'already_claimed', 'claimed' => true]);
 
         self::assertSame('open', $this->held($runId)['state']);
         self::assertSame([], $this->tick());
@@ -533,9 +527,9 @@ class SnapshotRulesTest extends SimulatorTestCase
 
     public function test_the_snapshot_of_a_start_rejected_as_already_claimed_is_read_like_any_other(): void
     {
-        $runId = $this->startByThePlatform();
+        $runId = self::runId();
 
-        $this->reportOfThePlatformStart($runId, 'rejected', ['code' => 'already_claimed', 'claimed' => true, 'run' => Shown::running($runId, 1, self::LEASE)]);
+        $this->reportOfTheStart($runId, 'rejected', ['code' => 'already_claimed', 'claimed' => true, 'run' => Shown::running($runId, 1, self::LEASE)]);
 
         self::assertSame('running', $this->held($runId)['run']['status']);
     }
@@ -556,50 +550,49 @@ class SnapshotRulesTest extends SimulatorTestCase
      * @param array<string, mixed> $fields
      */
     #[DataProvider('reportsThatSpendAStart')]
-    public function test_a_start_that_will_never_run_under_its_run_id_is_spent_and_its_code_is_shown(string $outcome, array $fields): void
-    {
-        $runId = $this->startByThePlatform();
-
-        $this->reportOfThePlatformStart($runId, $outcome, $fields);
-
-        self::assertSame(['spent', $fields['code']], [$this->held($runId)['state'], $this->held($runId)['code']]);
-        self::assertSame([], $this->tick(), 'It is never sent again.');
-    }
-
-    public function test_a_refused_start_of_the_application_is_spent_and_its_code_is_shown_to_nobody(): void
+    public function test_a_start_that_will_never_run_under_its_run_id_is_spent(string $outcome, array $fields): void
     {
         $runId = self::runId();
-        $holder = self::runId();
 
-        $this->application->report($runId, self::WORKFLOW_ID, 'refused', Shown::suspended($holder, 1, null), ['code' => 'run_in_flight', 'claimed' => false]);
+        $this->reportOfTheStart($runId, $outcome, $fields);
 
-        self::assertSame(['spent', null], [$this->held($runId)['state'], $this->held($runId)['code']], 'A start the application issued has no operator.');
+        self::assertSame('spent', $this->held($runId)['state']);
+        self::assertSame([], $this->tick(), 'Nothing more is planned for it.');
+    }
+
+    public function test_a_start_refused_because_another_run_holds_the_workflow_id_is_spent(): void
+    {
+        $runId = self::runId();
+
+        $this->reportOfTheStart($runId, 'refused', ['code' => 'run_in_flight', 'claimed' => false, 'run' => Shown::suspended(self::runId(), 1, null)]);
+
+        self::assertSame('spent', $this->held($runId)['state']);
     }
 
     public function test_a_start_whose_report_names_its_own_run_is_not_spent(): void
     {
-        $runId = $this->startByThePlatform();
+        $runId = self::runId();
 
-        $this->reportOfThePlatformStart($runId, 'refused', ['code' => 'conflict', 'claimed' => true, 'run' => Shown::running($runId, 1, self::LEASE)]);
+        $this->reportOfTheStart($runId, 'refused', ['code' => 'conflict', 'claimed' => true, 'run' => Shown::running($runId, 1, self::LEASE)]);
 
         self::assertSame(['open', 'running'], [$this->held($runId)['state'], $this->held($runId)['run']['status']]);
     }
 
     public function test_a_start_rejected_as_expired_stays_open_until_it_is_asked_about(): void
     {
-        $runId = $this->startByThePlatform();
+        $runId = self::runId();
 
-        $this->reportOfThePlatformStart($runId, 'rejected', ['code' => 'expired']);
+        $this->reportOfTheStart($runId, 'rejected', ['code' => 'expired']);
 
         self::assertSame('open', $this->held($runId)['state'], 'It says only that this copy did not run.');
-        self::assertSame(['start_silence'], array_column($this->held($runId)['timers'], 'reason'));
+        self::assertSame(['never_seen'], array_column($this->held($runId)['timers'], 'reason'));
     }
 
     public function test_the_claim_of_an_aborted_start_is_not_believed_when_its_snapshot_was_not_read(): void
     {
-        $runId = $this->startByThePlatform();
+        $runId = self::runId();
 
-        $this->reportOfThePlatformStart($runId, 'aborted', ['code' => 'not_executed', 'errorClass' => 'RuntimeException', 'claimed' => true, 'snapshotRead' => false]);
+        $this->reportOfTheStart($runId, 'aborted', ['code' => 'not_executed', 'errorClass' => 'RuntimeException', 'claimed' => true, 'snapshotRead' => false]);
 
         self::assertSame('open', $this->held($runId)['state']);
     }
@@ -616,16 +609,6 @@ class SnapshotRulesTest extends SimulatorTestCase
         $this->tick();
 
         self::assertSame(['abandoned', []], [$this->held($runId)['state'], $this->held($runId)['timers']]);
-    }
-
-    public function test_a_200_to_an_abandon_closes_as_abandoned_a_start_no_snapshot_ever_named(): void
-    {
-        $runId = $this->startByThePlatform();
-
-        $this->platform->abandon($runId);
-        $this->tick();
-
-        self::assertSame('abandoned', $this->held($runId)['state']);
     }
 
     public function test_a_409_that_shows_the_run_at_another_attempt_is_followed_by_an_abandon_with_the_attempt_shown(): void
@@ -667,46 +650,46 @@ class SnapshotRulesTest extends SimulatorTestCase
         self::assertSame([], $this->tick());
     }
 
-    public function test_a_409_that_shows_no_run_for_a_start_never_heard_of_is_followed_by_an_inspect_at_the_next_tick(): void
+    public function test_a_409_that_shows_no_run_in_the_second_that_named_the_run_is_followed_by_an_inspect_at_the_next_tick(): void
     {
-        $runId = $this->startByThePlatform();
-        $this->abandonIsAnswered409('stale_run', null);
+        $runId = $this->runOfTheApplication();
+        $this->abandonIsAnswered409('stale_run', null, $this->held($runId)['seenAt']);
 
         $this->platform->abandon($runId);
 
         self::assertSame(['abandon operator: 409'], $this->tick());
-        self::assertSame(['inspect abandon_left_open: 200'], $this->tick(), 'At once, as appendix A says, and not at the use-by time plus the start silence.');
+        self::assertSame(['inspect abandon_left_open: 200'], $this->tick(), 'At once, as appendix A says.');
     }
 
-    public function test_the_abandoned_start_is_closed_as_ended_with_no_known_outcome_when_that_inspect_shows_no_run(): void
+    public function test_the_abandoned_run_is_closed_as_ended_with_no_known_outcome_when_that_inspect_shows_no_run(): void
     {
-        $runId = $this->anAbandonedStartWasClosedBecauseNoRunWasShown();
+        $runId = $this->anAbandonedRunWasClosedBecauseNoRunWasShown();
 
         self::assertSame('ended_unknown', $this->held($runId)['state']);
     }
 
     public function test_a_run_that_appears_after_its_abandon_was_closed_is_open_again_and_the_abandon_is_forgotten(): void
     {
-        $runId = $this->anAbandonedStartWasClosedBecauseNoRunWasShown();
+        $runId = $this->anAbandonedRunWasClosedBecauseNoRunWasShown();
 
-        $this->reportOfThePlatformStart($runId, 'suspended', ['executedAttempt' => 1, 'claimed' => true, 'run' => Shown::suspended($runId, 1, null), 'at' => time() + 1]);
+        $this->snapshotArrives($runId, Shown::suspended($runId, 1, null), ['at' => time() + 2]);
 
         self::assertSame(['open', null], [$this->held($runId)['state'], $this->held($runId)['abandon']]);
         self::assertSame([], $this->tick(), 'The operator has to ask again.');
     }
 
-    public function test_the_abandoned_start_is_abandoned_again_with_the_attempt_shown_when_that_inspect_shows_its_run(): void
+    public function test_the_abandoned_run_is_abandoned_again_with_the_attempt_shown_when_that_inspect_shows_it(): void
     {
-        $runId = $this->startByThePlatform();
-        $this->abandonIsAnswered409('stale_run', null);
-        $this->endpoint->showNext(Shown::running($runId, 1, self::LEASE), true);
+        $runId = $this->runOfTheApplication();
+        $this->abandonIsAnswered409('stale_run', null, $this->held($runId)['seenAt']);
+        $this->endpoint->showNext(Shown::running($runId, 2, self::LEASE), true, at: time() + 1);
 
         $this->platform->abandon($runId);
         $this->tick();
         $this->tick();
 
         self::assertSame(['abandon operator: 200'], $this->tick());
-        self::assertSame(1, $this->sent(WireLog::ABANDON)[1]['attempt']);
+        self::assertSame([1, 2], array_column($this->sent(WireLog::ABANDON), 'attempt'));
     }
 
     public function test_a_409_is_read_like_any_other_snapshot(): void
@@ -820,14 +803,14 @@ class SnapshotRulesTest extends SimulatorTestCase
     }
 
     /**
-     * An operator abandons a start nothing was heard of. The endpoint finds its run ID in the ledger and no
-     * run, the platform asks, and the answer shows no run either.
+     * An operator abandons a run. The endpoint answers 409 with no run, in the very second of the snapshot
+     * that named the run, so the platform asks, and the answer, a second later, shows no run either.
      */
-    protected function anAbandonedStartWasClosedBecauseNoRunWasShown(): string
+    protected function anAbandonedRunWasClosedBecauseNoRunWasShown(): string
     {
-        $runId = $this->startByThePlatform();
-        $this->abandonIsAnswered409('stale_run', null);
-        $this->endpoint->showNext(null, true);
+        $runId = $this->runOfTheApplication();
+        $this->abandonIsAnswered409('stale_run', null, $this->held($runId)['seenAt']);
+        $this->endpoint->showNext(null, true, at: time() + 1);
 
         $this->platform->abandon($runId);
         $this->tick();
@@ -837,20 +820,16 @@ class SnapshotRulesTest extends SimulatorTestCase
     }
 
     /**
-     * A worker reports the start the platform sent.
+     * A worker reports a start the application dispatched, of a run the platform has heard nothing else of.
      *
      * @param array<string, mixed> $fields the code, and what else the report says; "run" is the run it shows
      */
-    protected function reportOfThePlatformStart(string $runId, string $outcome, array $fields): void
+    protected function reportOfTheStart(string $runId, string $outcome, array $fields): void
     {
-        $start = $this->sent(WireLog::START)[0];
         $run = $fields['run'] ?? null;
         unset($fields['run']);
 
-        self::assertSame(200, $this->application->report($runId, self::WORKFLOW_ID, $outcome, $run, $fields + [
-            'invocationId' => $start['invocationId'],
-            'origin' => 'platform',
-        ]));
+        self::assertSame(200, $this->application->report($runId, self::WORKFLOW_ID, $outcome, $run, $fields));
     }
 
     /**

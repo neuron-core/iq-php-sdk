@@ -14,8 +14,8 @@ use NeuronCore\IQ\Tests\Support\Flows\Transcript;
 /**
  * The workflow of the plain PHP example: its start event carries the order,
  * its first node waits for the event "payment.received" and its second for a
- * timer, then the run completes. Started with no input, it builds the event
- * from its workflow ID, as a workflow the platform starts must.
+ * timer, then the run completes. Started with no input, as an invocation
+ * built by hand may be, it builds the event from its workflow ID.
  */
 class OrderWorkflow extends Workflow
 {

@@ -52,7 +52,7 @@ class AbandonAftermathTest extends QuestionsTestCase
     {
         $bench = $this->benchOn($backend);
         $this->whileHeldBy(Holder::WaitingForAnEvent, fn (): HttpResponse => $this->abandonTheHolder());
-        $this->deliver($this->start(['invocationId' => 'inv_again', 'runId' => '1-a-new-run']));
+        $this->queueStart('1-a-new-run', 'inv_again');
         $this->work();
         $successor = $this->storedRun();
 

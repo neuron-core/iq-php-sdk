@@ -65,7 +65,7 @@ class FactoryCallTest extends QuestionsTestCase
     public function test_an_inspect_shows_the_run_of_an_older_version_through_the_factory_of_the_current_one(string $backend): void
     {
         $this->versionsOn($backend, 1, 2);
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->work();
         $this->built = [];
 

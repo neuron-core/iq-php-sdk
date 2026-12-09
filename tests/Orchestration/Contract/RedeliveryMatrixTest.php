@@ -27,7 +27,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
  *                               |           |           | report     | report     | platform    |
  *     second copy of            | executing | suspended | recorded   | lost       | unreachable | failed
  *     --------------------------+-----------+-----------+------------+------------+-------------+-------
- *     a start the platform sent | AC  R1    | AC  S1    | AC  -      | AC  -      | AC  -       | AC  F1
  *     a dispatched start        | AC  R1    | AC  S1    | AC  -      | AC  -      | AC  -       | AC  F1
  *     an answer                 | SA  R2    | SA  S2    | SR  -      | SR  -      | SR  -       | SA  F2
  *     a signal                  | SA  R2    | SA  S2    | SR  -      | SR  -      | SR  -       | SA  F2
@@ -55,7 +54,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
  * How Redelivery stages a cell:
  *
  * - A start is delivered as it is. An answer, a signal and a wake need a run:
- *   the platform starts one, and its first node waits for an event, sleeps
+ *   the application starts one, and its first node waits for an event, sleeps
  *   until a time that has passed, or throws. The invocation is fenced with the
  *   run ID and the attempt read from the store at that point (9.7, step 4).
  * - Executing: the second copy is delivered from inside a node body of the
@@ -84,66 +83,6 @@ class RedeliveryMatrixTest extends IQTestCase
     protected function assertPostConditions(): void
     {
         $this->bench->assertProtocolRespected();
-    }
-
-    #[DataProvider('backends')]
-    public function test_a_platform_start_redelivered_while_it_executes_is_rejected_as_already_claimed(string $backend): void
-    {
-        $redelivery = $this->replay($backend, Kind::PlatformStart, FirstCopy::Executing);
-
-        $redelivery->assertSecondCopyRanNothing();
-        $redelivery->assertSecondCopyReported(Outcome::Rejected, Code::AlreadyClaimed->value);
-        $redelivery->assertStoreHolds(WorkflowStatus::Running, attempt: 1);
-    }
-
-    #[DataProvider('backends')]
-    public function test_a_platform_start_redelivered_after_it_suspended_the_run_is_rejected_as_already_claimed(string $backend): void
-    {
-        $redelivery = $this->replay($backend, Kind::PlatformStart, FirstCopy::Suspended);
-
-        $redelivery->assertSecondCopyRanNothing();
-        $redelivery->assertSecondCopyReported(Outcome::Rejected, Code::AlreadyClaimed->value);
-        $redelivery->assertStoreHolds(WorkflowStatus::Suspended, attempt: 1);
-    }
-
-    #[DataProvider('backends')]
-    public function test_a_platform_start_redelivered_after_it_completed_the_run_is_rejected_as_already_claimed(string $backend): void
-    {
-        $redelivery = $this->replay($backend, Kind::PlatformStart, FirstCopy::Completed);
-
-        $redelivery->assertSecondCopyRanNothing();
-        $redelivery->assertSecondCopyReported(Outcome::Rejected, Code::AlreadyClaimed->value);
-        $redelivery->assertStoreHoldsNoRun();
-    }
-
-    #[DataProvider('backends')]
-    public function test_a_platform_start_redelivered_after_it_completed_the_run_and_lost_its_report_is_rejected_as_already_claimed(string $backend): void
-    {
-        $redelivery = $this->replay($backend, Kind::PlatformStart, FirstCopy::CompletedReportLost);
-
-        $redelivery->assertSecondCopyRanNothing();
-        $redelivery->assertSecondCopyReported(Outcome::Rejected, Code::AlreadyClaimed->value);
-        $redelivery->assertStoreHoldsNoRun();
-    }
-
-    #[DataProvider('backends')]
-    public function test_a_platform_start_redelivered_after_it_completed_the_run_with_the_platform_unreachable_is_rejected_as_already_claimed(string $backend): void
-    {
-        $redelivery = $this->replay($backend, Kind::PlatformStart, FirstCopy::CompletedPlatformUnreachable);
-
-        $redelivery->assertSecondCopyRanNothing();
-        $redelivery->assertSecondCopyReported(Outcome::Rejected, Code::AlreadyClaimed->value);
-        $redelivery->assertStoreHoldsNoRun();
-    }
-
-    #[DataProvider('backends')]
-    public function test_a_platform_start_redelivered_after_it_failed_is_rejected_as_already_claimed(string $backend): void
-    {
-        $redelivery = $this->replay($backend, Kind::PlatformStart, FirstCopy::Failed);
-
-        $redelivery->assertSecondCopyRanNothing();
-        $redelivery->assertSecondCopyReported(Outcome::Rejected, Code::AlreadyClaimed->value);
-        $redelivery->assertStoreHolds(WorkflowStatus::Failed, attempt: 1);
     }
 
     #[DataProvider('backends')]

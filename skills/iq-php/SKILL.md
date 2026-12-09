@@ -1,6 +1,6 @@
 ---
 name: iq-php
-description: Connect a PHP application's Neuron AI agents and workflows to IQ with the neuron-core/iq-php-sdk package, one stage at a time. First bind the IQ service in the container with the API key, then trace agents and workflows as OpenTelemetry spans (enableTracing(), tracer(), IQListener), then send evaluation results (evaluationOutput(), IQOutput) and run evaluators on datasets the platform keeps (dataset(), IQDataset). Durable orchestration is an advanced step, wired only on request, for runs that survive a crash, a deploy or a wait of days, with timers, retries and scheduled starts kept by the platform (register(), workflow(), handle(), invoke(), sync(), ManagedWorkflow, PendingSegment, DispatcherInterface, Invocation, FakeDispatcher). Use when the user mentions IQ, the IQ SDK, traces, evaluation results or datasets on IQ, durable workflows, IQException, FakePlatform, IQ_API_KEY or IQ_SIGNING_KEY. For Laravel, use iq-laravel.
+description: Connect a PHP application's Neuron AI agents and workflows to IQ with the neuron-core/iq-php-sdk package, one stage at a time. First bind the IQ service in the container with the API key, then trace agents and workflows as OpenTelemetry spans (enableTracing(), tracer(), IQListener), then send evaluation results (evaluationOutput(), IQOutput) and run evaluators on datasets the platform keeps (dataset(), IQDataset). Durable orchestration is an advanced step, wired only on request, for runs that survive a crash, a deploy or a wait of days, with timers and retries kept by the platform (register(), workflow(), handle(), invoke(), sync(), ManagedWorkflow, PendingSegment, DispatcherInterface, Invocation, FakeDispatcher). Use when the user mentions IQ, the IQ SDK, traces, evaluation results or datasets on IQ, durable workflows, IQException, FakePlatform, IQ_API_KEY or IQ_SIGNING_KEY. For Laravel, use iq-laravel.
 ---
 
 # IQ SDK
@@ -12,7 +12,7 @@ description: Connect a PHP application's Neuron AI agents and workflows to IQ wi
 | **0. The service** | One `IQ` that every part of the application can take | The package, and one entry in the container | `IQ_API_KEY` |
 | **1. Observability** | Every run of an agent or a workflow as an OpenTelemetry trace: nodes, inferences, tool calls, retrievals | `enableTracing()` on the service, and `$iq->tracer()` subscribed through one small class where agents are built | The API key |
 | **2. Evaluation** | The results of `vendor/bin/neuron evaluation` on the platform, and evaluators that run on datasets the platform keeps | An output in `evaluation.php`, `dataset()` in an evaluator | The API key |
-| **3. Orchestration** (advanced) | Runs that survive a crash, a deploy or a wait of days. The platform fires their timers, retries them and starts them on a schedule | A store, a queue, an endpoint, a worker, a sync: [references/orchestration.md](references/orchestration.md) | The signing key too |
+| **3. Orchestration** (advanced) | Runs that survive a crash, a deploy or a wait of days. The platform fires their timers and retries them; every run starts in the application's own code | A store, a queue, an endpoint, a worker, a sync: [references/orchestration.md](references/orchestration.md) | The signing key too |
 
 The agents and workflows stay ordinary Neuron code that knows nothing about the SDK: write them with **neuron-agent** and **neuron-workflow**. This skill is the plain PHP wiring. **In a Laravel application use the iq-laravel skill**: its package binds the service and wires each stage from its config. Any other framework is wired as below, with the service in its container.
 
@@ -21,7 +21,7 @@ The agents and workflows stay ordinary Neuron code that knows nothing about the 
 - **Stage 0 comes first, when it is missing.** It needs the API key and nothing else.
 - **A request that names no stage** ("add IQ", "connect this app to IQ") gets stages 0 and 1, then stops. End the answer by naming evaluation as the next step: the results of every evaluation run sent to the platform, and evaluators run on the datasets it keeps.
 - **A request that names a stage gets stage 0 and that stage.** Tracing, monitoring or observability is stage 1. Evaluation results, an evaluation output, a dataset or evaluations reported from CI is stage 2. Each stage stands on stage 0 alone: a request for evaluation does not turn tracing on. Say in one line which earlier stage is not wired yet, and leave it unwired.
-- **Orchestration is wired only when the developer asks for it**: durable runs, timers, retries, scheduled starts, runs that survive a crash, a deploy or a wait of days, runs started or answered through `$iq->workflow()`, or one of its pieces by name. Read [references/orchestration.md](references/orchestration.md) then, and not before.
+- **Orchestration is wired only when the developer asks for it**: durable runs, timers, retries, runs that survive a crash, a deploy or a wait of days, runs started or answered through `$iq->workflow()`, or one of its pieces by name. Read [references/orchestration.md](references/orchestration.md) then, and not before.
 - **The signing key, the store, the queue, the endpoint, the worker and the sync belong to orchestration.** Never add them for stages 0 to 2, and never present them as requirements of those stages.
 - **A developer who asks for everything gets every stage**, in this order.
 
@@ -337,7 +337,7 @@ return [
 
 ## Next: Orchestration
 
-Stop after the stage the request named. Read [references/orchestration.md](references/orchestration.md) only when the developer asks for durable runs, timers, retries, scheduled starts, or runs that survive a crash, a deploy or a wait of days. It adds the signing key, a store, a queue, an endpoint, a worker and a sync to the service of stage 0, and changes how the application starts and answers the runs of a registered workflow.
+Stop after the stage the request named. Read [references/orchestration.md](references/orchestration.md) only when the developer asks for durable runs, timers, retries, or runs that survive a crash, a deploy or a wait of days. It adds the signing key, a store, a queue, an endpoint, a worker and a sync to the service of stage 0, and changes how the application starts and answers the runs of a registered workflow.
 
 ## Testing
 

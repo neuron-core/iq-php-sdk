@@ -16,7 +16,8 @@ use function count;
 use function time;
 
 /**
- * Rules 8 to 12 and 14 of appendix B of the design: when the platform
+ * Rules 8 to 11 and 14 of appendix B of the design, and section 7.7 on a
+ * start of the application that no snapshot named: when the platform
  * simulator wakes a run, and when it asks instead.
  */
 class TimerRulesTest extends SimulatorTestCase
@@ -439,54 +440,12 @@ class TimerRulesTest extends SimulatorTestCase
     }
 
     // ----------------------------------------------------------------
-    // Rule 12: a start that stays open is asked about, not replaced
+    // Section 7.7: a start of the application no snapshot named is asked about, never replaced
     // ----------------------------------------------------------------
 
-    public function test_a_silent_start_is_not_asked_about_at_its_use_by_time(): void
+    public function test_a_start_another_copy_of_which_holds_the_workflow_id_is_planned_from_the_snapshot(): void
     {
-        $this->startByThePlatform();
-
-        $this->theClockReaches($this->sent(WireLog::START)[0]['expiresAt']);
-
-        self::assertSame([], $this->tick());
-    }
-
-    public function test_a_silent_start_is_asked_about_with_its_run_id_once_its_use_by_time_and_the_start_silence_have_passed(): void
-    {
-        $runId = $this->startByThePlatform();
-
-        $this->theClockReaches($this->sent(WireLog::START)[0]['expiresAt'] + self::START_SILENCE);
-
-        self::assertSame(['inspect start_silence: 200'], $this->tick());
-        self::assertSame($runId, $this->sent(WireLog::INSPECT)[0]['runId']);
-    }
-
-    public function test_a_start_no_copy_claimed_is_closed_as_lost(): void
-    {
-        $runId = $this->anOpenStartIsAskedAbout(shows: null, claimed: false);
-
-        self::assertSame('lost', $this->held($runId)['state']);
-    }
-
-    public function test_a_start_that_was_claimed_and_left_no_run_is_closed_as_ended_with_no_known_outcome(): void
-    {
-        $runId = $this->anOpenStartIsAskedAbout(shows: null, claimed: true);
-
-        self::assertSame('ended_unknown', $this->held($runId)['state']);
-    }
-
-    public function test_an_unclaimed_start_asked_about_after_its_ledger_entry_may_be_gone_counts_as_unknown_too(): void
-    {
-        $this->platform->configure(['ledgerRetention' => 0]);
-
-        $runId = $this->anOpenStartIsAskedAbout(shows: null, claimed: false);
-
-        self::assertSame('ended_unknown', $this->held($runId)['state']);
-    }
-
-    public function test_a_start_whose_run_holds_the_workflow_id_is_planned_from_the_snapshot(): void
-    {
-        $runId = $this->anOpenStartIsAskedAbout(shows: static fn (string $runId): array => Shown::suspended($runId, 1, time() - 1), claimed: true);
+        $runId = $this->anExpiredStartIsAskedAbout(shows: static fn (string $runId): array => Shown::suspended($runId, 1, time() - 1), claimed: true);
 
         self::assertSame('open', $this->held($runId)['state']);
         self::assertSame(['wake timer:1: 202'], $this->tick());
@@ -494,8 +453,9 @@ class TimerRulesTest extends SimulatorTestCase
 
     public function test_the_platform_issues_no_replacement_for_a_lost_start(): void
     {
-        $this->anOpenStartIsAskedAbout(shows: null, claimed: false);
+        $runId = $this->anExpiredStartIsAskedAbout(shows: null, claimed: false);
 
+        self::assertSame('lost', $this->held($runId)['state']);
         self::assertSame([], $this->tick());
         self::assertCount(1, $this->platform->runsOf(self::WORKFLOW_ID));
     }
@@ -509,28 +469,17 @@ class TimerRulesTest extends SimulatorTestCase
     }
 
     #[DataProvider('refusalsOfAMalformedMessage')]
-    public function test_an_inspect_of_a_start_that_the_endpoint_refuses_raises_an_alert_and_leaves_the_start_open(int $status): void
+    public function test_an_inspect_of_a_start_that_the_endpoint_refuses_raises_an_alert_and_leaves_the_run_open(int $status): void
     {
-        $runId = $this->startByThePlatform();
-        $this->timePasses(self::START_LIFETIME + self::START_SILENCE);
+        $runId = self::runId();
+        $this->application->report($runId, self::WORKFLOW_ID, 'rejected', null, ['code' => 'expired']);
+        $this->timePasses(self::START_SILENCE);
         $this->endpoint->answerNext('inspect', $status, ['code' => 'invalid_request']);
 
-        self::assertSame(["inspect start_silence: {$status}"], $this->tick());
+        self::assertSame(["inspect never_seen: {$status}"], $this->tick());
 
         self::assertSame('open', $this->held($runId)['state']);
         self::assertSame([['refused_by_endpoint', $runId]], $this->alerts());
-    }
-
-    public function test_a_start_whose_inspect_the_endpoint_refused_is_never_asked_about_again(): void
-    {
-        $runId = $this->startByThePlatform();
-        $this->timePasses(self::START_LIFETIME + self::START_SILENCE);
-        $this->endpoint->answerNext('inspect', 400, ['code' => 'invalid_request']);
-        $this->tick();
-
-        $this->timePasses(7 * self::PERIODIC_READ);
-
-        self::assertSame([[], []], [$this->tick(), $this->held($runId)['timers']], 'A start has no periodic read: the alert is all that is left of it.');
     }
 
     // ----------------------------------------------------------------
@@ -644,19 +593,21 @@ class TimerRulesTest extends SimulatorTestCase
     }
 
     /**
-     * A start of the platform is still open when its use-by time and the start silence have passed, and the
-     * platform asks about it.
+     * A copy of a start of the application was rejected as expired before any copy of it was announced, and
+     * the platform asks about its run once the start silence has passed.
      *
      * @param (callable(string): array<string, mixed>)|null $shows the run the answer shows holding the workflow ID, given the run ID of the start; null: none
      * @return string the run ID of the start
      */
-    protected function anOpenStartIsAskedAbout(?callable $shows, bool $claimed): string
+    protected function anExpiredStartIsAskedAbout(?callable $shows, bool $claimed): string
     {
-        $runId = $this->startByThePlatform();
-        $this->timePasses(self::START_LIFETIME + self::START_SILENCE);
-        $this->endpoint->showNext($shows === null ? null : $shows($runId), $claimed);
+        $runId = self::runId();
+        $this->application->report($runId, self::WORKFLOW_ID, 'rejected', null, ['code' => 'expired']);
+        $this->timePasses(self::START_SILENCE);
+        // The store is read a second after the report: a snapshot of the same second would leave the platform in doubt.
+        $this->endpoint->showNext($shows === null ? null : $shows($runId), $claimed, at: time() + 1);
 
-        self::assertSame(['inspect start_silence: 200'], $this->tick());
+        self::assertSame(['inspect never_seen: 200'], $this->tick());
 
         return $runId;
     }

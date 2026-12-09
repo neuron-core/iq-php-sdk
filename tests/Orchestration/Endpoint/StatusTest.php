@@ -44,22 +44,11 @@ class StatusTest extends EndpointTestCase
     protected const THREAD_ID = 'thread:42';
 
     #[DataProvider('backends')]
-    public function test_a_start_is_queued_and_answered_202(string $backend): void
-    {
-        $bench = $this->shop($backend);
-
-        $answer = $this->deliver($this->start());
-
-        self::assertSame([202, []], [$answer->statusCode, self::fieldsOf($answer)]);
-        $bench->dispatcher->assertDispatched(Verb::Start, self::WORKFLOW_ID);
-    }
-
-    #[DataProvider('backends')]
     public function test_a_202_has_run_nothing_and_claimed_nothing(string $backend): void
     {
         $bench = $this->shop($backend);
 
-        $this->deliver($this->start());
+        $this->deliver($this->wake(attempt: 1));
 
         $shown = self::fieldsOf($this->deliver($this->inspect(self::RUN_ID)));
         self::assertSame(0, $bench->executions->total());
@@ -151,7 +140,7 @@ class StatusTest extends EndpointTestCase
     public function test_an_abandon_of_a_start_still_in_the_queue_is_answered_200_and_the_start_never_runs(string $backend): void
     {
         $bench = $this->shop($backend);
-        $this->deliver($this->start());
+        $this->queueStart();
 
         $answer = $this->deliver($this->abandon(self::RUN_ID));
         [$report] = $this->work();
@@ -201,7 +190,7 @@ class StatusTest extends EndpointTestCase
     {
         $bench = $this->shop($backend);
 
-        $answer = $this->deliver($this->start(['runId' => '01JB2M8Q3W']));
+        $answer = $this->deliver($this->wake(attempt: 1, fields: ['workflowId' => '__order']));
 
         self::assertSame([400, ['code' => 'invalid_request']], [$answer->statusCode, self::fieldsOf($answer)]);
         self::assertSame([], $bench->dispatcher->runAll($bench->iq), 'Nothing was queued.');
@@ -218,23 +207,12 @@ class StatusTest extends EndpointTestCase
         self::assertSame([400, ['code' => 'invalid_request']], [$answer->statusCode, self::fieldsOf($answer)]);
     }
 
-    #[DataProvider('backends')]
-    public function test_a_start_that_could_be_used_for_more_than_an_hour_is_answered_400_invalid_request(string $backend): void
-    {
-        $bench = $this->shop($backend);
-
-        $answer = $this->deliver($this->start(['expiresAt' => time() + 3600 + 300 + 60]));
-
-        self::assertSame([400, ['code' => 'invalid_request']], [$answer->statusCode, self::fieldsOf($answer)]);
-        self::assertSame([], $bench->dispatcher->runAll($bench->iq), 'Nothing was queued.');
-    }
-
     #[DataProvider('reservedAndUnknownVerbs')]
     public function test_a_reserved_or_unknown_verb_is_answered_400_invalid_request(string $verb): void
     {
         $bench = $this->shop(TestBench::IN_MEMORY);
 
-        $answer = $this->deliver(['verb' => $verb, 'attempt' => 1] + $this->start());
+        $answer = $this->deliver(['verb' => $verb, 'expiresAt' => time() + 900] + $this->wake(attempt: 1));
 
         self::assertSame([400, ['code' => 'invalid_request']], [$answer->statusCode, self::fieldsOf($answer)]);
         self::assertSame([], $bench->dispatcher->runAll($bench->iq), 'Nothing was queued.');
@@ -245,7 +223,7 @@ class StatusTest extends EndpointTestCase
     {
         $this->shop($backend);
 
-        $answer = $this->deliver(['protocol' => 2] + $this->start());
+        $answer = $this->deliver(['protocol' => 2] + $this->wake(attempt: 1));
 
         self::assertSame([400, ['code' => 'unsupported_protocol']], [$answer->statusCode, self::fieldsOf($answer)]);
     }
@@ -277,7 +255,7 @@ class StatusTest extends EndpointTestCase
     {
         $bench = $this->shop($backend);
 
-        $answer = (new FakePlatform())->deliver($bench->iq, $this->start());
+        $answer = (new FakePlatform())->deliver($bench->iq, $this->wake(attempt: 1));
 
         self::assertSame([401, ['code' => 'invalid_signature']], [$answer->statusCode, self::fieldsOf($answer)]);
         self::assertSame([], $bench->dispatcher->runAll($bench->iq), 'Nothing unverified is queued.');
@@ -301,7 +279,7 @@ class StatusTest extends EndpointTestCase
     {
         $bench = $this->shop(TestBench::IN_MEMORY);
 
-        $answer = $this->deliver($this->start(), time() + $secondsFromNow);
+        $answer = $this->deliver($this->wake(attempt: 1), time() + $secondsFromNow);
 
         self::assertSame([401, ['code' => 'invalid_signature']], [$answer->statusCode, self::fieldsOf($answer)]);
         self::assertSame([], $bench->dispatcher->runAll($bench->iq), 'A replayed request queues nothing.');
@@ -312,7 +290,7 @@ class StatusTest extends EndpointTestCase
     {
         $bench = $this->shop($backend);
 
-        $answer = $this->deliver($this->start(['definition' => 'nightly-reconciliation']));
+        $answer = $this->deliver($this->wake(attempt: 1, fields: ['definition' => 'nightly-reconciliation']));
 
         self::assertSame([404, ['code' => 'unknown_definition']], [$answer->statusCode, self::fieldsOf($answer)]);
         self::assertSame([], $bench->dispatcher->runAll($bench->iq), 'Nothing was queued.');
@@ -326,17 +304,6 @@ class StatusTest extends EndpointTestCase
         $answer = $this->deliver(['definition' => 'nightly-reconciliation'] + $this->inspect());
 
         self::assertSame([404, ['code' => 'unknown_definition']], [$answer->statusCode, self::fieldsOf($answer)]);
-    }
-
-    #[DataProvider('backends')]
-    public function test_a_start_on_a_version_this_deployment_lacks_is_answered_404_unknown_version(string $backend): void
-    {
-        $bench = $this->shop($backend);
-
-        $answer = $this->deliver($this->start(['runId' => '2-0192f3a8']));
-
-        self::assertSame([404, ['code' => 'unknown_version']], [$answer->statusCode, self::fieldsOf($answer)]);
-        self::assertSame([], $bench->dispatcher->runAll($bench->iq), 'Nothing was queued.');
     }
 
     #[DataProvider('backends')]
@@ -411,7 +378,7 @@ class StatusTest extends EndpointTestCase
         $bench = $this->shop($backend);
         $bench->iq->setDispatcher(new UnreachableQueue());
 
-        $answer = $this->deliver($this->start());
+        $answer = $this->deliver($this->wake(attempt: 1));
 
         self::assertSame([503, ['code' => 'dispatch_failed']], [$answer->statusCode, self::fieldsOf($answer)]);
         self::assertGreaterThan(0, (int) $answer->header('Retry-After'));
@@ -465,6 +432,7 @@ class StatusTest extends EndpointTestCase
     public static function reservedAndUnknownVerbs(): array
     {
         return [
+            'start, which only the application queues' => ['start'],
             'answer, which is reserved' => ['answer'],
             'signal, which is reserved' => ['signal'],
             'a verb the protocol does not have' => ['retire'],
@@ -517,11 +485,11 @@ class StatusTest extends EndpointTestCase
     }
 
     /**
-     * The platform started the order and a worker ran its first segment: attempt 1 waits for "payment.received".
+     * The application started the order and a worker ran its first segment: attempt 1 waits for "payment.received".
      */
     protected function orderWaitingForPayment(): void
     {
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->work();
     }
 

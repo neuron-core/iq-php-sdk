@@ -7,20 +7,16 @@ namespace NeuronCore\IQ\Tests\Support\Simulator;
 use InvalidArgumentException;
 
 use function array_map;
-use function bin2hex;
 use function is_string;
-use function random_bytes;
 use function rawurldecode;
 use function str_starts_with;
 use function strlen;
 use function substr;
-use function vsprintf;
-use function str_split;
 
 /**
- * What a real platform would offer an operator or a trigger, and what a
- * test needs: fire a start, ask for an abandon, read what the platform holds,
- * set its durations and its retry policy, and move its clock on by one tick.
+ * What a real platform would offer an operator, and what a test needs: ask
+ * for an abandon, read what the platform holds, set its durations and its
+ * retry policy, and move its clock on by one tick.
  */
 final class Operator
 {
@@ -59,7 +55,6 @@ final class Operator
             'PUT /_operator/settings' => $this->changeSettings($request),
             'PUT /_operator/tunnels' => $this->tunnel($request),
             'POST /_operator/endpoint-moves' => $this->confirmEndpointMove($request),
-            'POST /_operator/starts' => $this->fire($request, $now),
             'POST /_operator/abandons' => $this->abandon($request),
             'POST /_operator/tick' => [200, ['sent' => $this->clockwork->tick($now)]],
             'GET /_operator/runs' => [200, array_map($this->describe(...), $this->runs->all($query['workflowId'] ?? null))],
@@ -124,40 +119,9 @@ final class Operator
     }
 
     /**
-     * A trigger fires. Rule 4: one start per firing. Rule 1: a run ID that was never used, minted with the
-     * current version. The start leaves with the next tick, which fixes its use-by time.
-     *
-     * @param array<array-key, mixed> $request
-     * @return array{int, mixed}
-     */
-    protected function fire(array $request, float $now): array
-    {
-        ['definition' => $definition, 'workflowId' => $workflowId, 'firing' => $firing] = $request + ['definition' => null, 'workflowId' => null, 'firing' => null];
-
-        if (!is_string($definition) || !is_string($workflowId) || ($firing !== null && !is_string($firing))) {
-            return [422, ['error' => 'A start names a definition and a workflow ID, and may name its firing.']];
-        }
-
-        $fired = $firing === null ? null : $this->runs->ofFiring($firing);
-        if ($fired !== null) {
-            return [200, $this->describe($fired)];
-        }
-
-        $version = $this->manifest->currentVersion($definition);
-        if ($version === null) {
-            return [422, ['error' => "No sync published a definition named '{$definition}'."]];
-        }
-
-        $run = $this->runs->issue("{$version}-" . self::uuid(), $workflowId, $definition, $firing, $now);
-        $this->orders->issue(Orders::START, $run['run_id'], null, 'start', $now);
-
-        return [201, $this->describe($run)];
-    }
-
-    /**
      * Rule 5: an abandon is sent only when an operator asks. It leaves with the next tick, whatever the
-     * platform asked about the run before. Rule 2: it carries an attempt the application reported, and none
-     * only for a start the platform sent. An operator who asks for any other run no snapshot named is refused.
+     * platform asked about the run before. Rule 2: it carries an attempt the application showed, so an
+     * operator who asks for a run no snapshot named is refused.
      *
      * @param array<array-key, mixed> $request
      * @return array{int, mixed}
@@ -170,8 +134,8 @@ final class Operator
             return [422, ['error' => 'An abandon names a run that the platform holds open.']];
         }
 
-        if ($run['seen_at'] === null && $this->orders->startOf($run['run_id']) === null) {
-            return [422, ['error' => 'The platform holds no attempt for this run and did not send its start: it has nothing to fence an abandon with.']];
+        if ($run['seen_at'] === null) {
+            return [422, ['error' => 'No snapshot has named this run: the platform holds no attempt to fence an abandon with.']];
         }
 
         $this->runs->update($run['run_id'], [
@@ -198,9 +162,7 @@ final class Operator
             'runId' => $run['run_id'],
             'workflowId' => $run['workflow_id'],
             'definition' => $run['definition'],
-            'origin' => $run['origin'],
             'state' => $run['closed_as'] ?? 'open',
-            'code' => $run['code'],
             'run' => $run['closed_as'] === null && $run['seen_at'] !== null ? $this->held($run) : null,
             'seenAt' => $run['seen_at'],
             'readAt' => $run['read_at'],
@@ -209,10 +171,8 @@ final class Operator
             'failures' => $this->runs->failures($run['run_id']),
             'orders' => array_map(static fn (array $order): array => [
                 'invocationId' => $order['invocation_id'],
-                'verb' => $order['verb'],
                 'attempt' => $order['attempt'],
                 'purpose' => $order['purpose'],
-                'expiresAt' => $order['expires_at'],
                 'dueAt' => $order['due_at'],
                 'sends' => $order['sends'],
                 'status' => $order['status'],
@@ -258,10 +218,5 @@ final class Operator
         }
 
         return $held;
-    }
-
-    protected static function uuid(): string
-    {
-        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex(random_bytes(16)), 4));
     }
 }

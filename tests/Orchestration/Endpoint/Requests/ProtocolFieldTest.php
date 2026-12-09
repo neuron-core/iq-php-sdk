@@ -16,24 +16,24 @@ use function str_replace;
 class ProtocolFieldTest extends RequestTestCase
 {
     #[DataProvider('protocolsThatAreNotTheInteger1')]
-    public function test_a_start_whose_protocol_is_not_the_integer_1_is_answered_400_unsupported_protocol_and_does_nothing(string $backend, string $json): void
+    public function test_a_wake_whose_protocol_is_not_the_integer_1_is_answered_400_unsupported_protocol_and_does_nothing(string $backend, string $json): void
     {
         $this->shop($backend);
-        $body = str_replace('"protocol":1', $json, self::encode($this->start()));
+        $body = str_replace('"protocol":1', $json, self::encode($this->wake(1)));
 
-        $answer = $this->post($body, $this->signed($body, 'inv_start'));
+        $answer = $this->post($body, $this->signed($body, 'inv_wake_1'));
 
         self::assertSame(self::UNSUPPORTED_PROTOCOL, self::statusAndBody($answer));
         $this->assertNothingWasDone();
     }
 
     #[DataProvider('backends')]
-    public function test_a_start_without_a_protocol_is_answered_400_unsupported_protocol_and_does_nothing(string $backend): void
+    public function test_a_wake_without_a_protocol_is_answered_400_unsupported_protocol_and_does_nothing(string $backend): void
     {
         $this->shop($backend);
-        $body = str_replace(',"protocol":1', '', self::encode($this->start()));
+        $body = str_replace(',"protocol":1', '', self::encode($this->wake(1)));
 
-        $answer = $this->post($body, $this->signed($body, 'inv_start'));
+        $answer = $this->post($body, $this->signed($body, 'inv_wake_1'));
 
         self::assertSame(self::UNSUPPORTED_PROTOCOL, self::statusAndBody($answer));
         $this->assertNothingWasDone();

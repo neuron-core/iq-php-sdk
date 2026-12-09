@@ -74,7 +74,7 @@ class StartEventTest extends RunnerTestCase
     {
         $bench = $this->benchOn($backend);
 
-        $report = $bench->iq->invoke($this->start('greeting', self::APPLICATION, ['event' => $this->carried(new PaymentSettled())]));
+        $report = $bench->iq->invoke($this->start('greeting', ['event' => $this->carried(new PaymentSettled())]));
 
         self::assertSame(Outcome::Rejected, $report->outcome);
         self::assertSame(Code::InvalidStart->value, $report->code);
@@ -101,17 +101,17 @@ class StartEventTest extends RunnerTestCase
     }
 
     #[DataProvider('hooksOnEveryBackend')]
-    public function test_a_platform_start_whose_hook_throws_is_aborted_as_not_executed_with_the_exception_class(string $backend, string $hook): void
+    public function test_a_start_whose_hook_throws_is_reported_then_thrown_as_not_executed(string $backend, string $hook): void
     {
         $bench = $this->benchWithHooked($backend, $hook, failures: 1);
 
-        $report = $bench->iq->invoke($this->start('hooked'));
+        $thrown = $this->thrownBy($this->start('hooked'));
 
-        self::assertSame(Outcome::Aborted, $report->outcome);
-        self::assertSame(Code::NotExecuted->value, $report->code);
-        self::assertSame(HookFailed::class, $report->errorClass);
-        self::assertNull($report->executedAttempt);
-        self::assertNull($report->claimed);
+        self::assertSame(Code::NotExecuted, $thrown->reason);
+        self::assertInstanceOf(HookFailed::class, $thrown->getPrevious());
+        self::assertSame(HookFailed::class, $this->reportsSent()[0]['errorClass']);
+        self::assertNull($this->reportsSent()[0]['executedAttempt']);
+        self::assertNull($this->reportsSent()[0]['claimed']);
         self::assertNull($this->ledgerRecord());
         self::assertSame([], $this->announcementsSent(), 'A segment that cannot be built is not announced.');
         self::assertSame(0, $bench->executions->total());
@@ -119,23 +119,10 @@ class StartEventTest extends RunnerTestCase
     }
 
     #[DataProvider('hooksOnEveryBackend')]
-    public function test_an_application_start_whose_hook_throws_is_reported_then_thrown_as_not_executed(string $backend, string $hook): void
+    public function test_a_start_a_hook_aborted_runs_once_when_its_worker_queues_it_again(string $backend, string $hook): void
     {
         $bench = $this->benchWithHooked($backend, $hook, failures: 1);
-
-        $thrown = $this->thrownBy($this->start('hooked', self::APPLICATION));
-
-        self::assertSame(Code::NotExecuted, $thrown->reason);
-        self::assertInstanceOf(HookFailed::class, $thrown->getPrevious());
-        self::assertNull($this->ledgerRecord());
-        $bench->platform->assertReported(self::WORKFLOW_ID, Outcome::Aborted, Code::NotExecuted->value);
-    }
-
-    #[DataProvider('hooksOnEveryBackend')]
-    public function test_a_start_a_hook_aborted_runs_once_when_it_is_sent_again(string $backend, string $hook): void
-    {
-        $bench = $this->benchWithHooked($backend, $hook, failures: 1);
-        $bench->iq->invoke($this->start('hooked'));
+        $this->thrownBy($this->start('hooked'));
 
         $sentAgain = $bench->iq->invoke($this->start('hooked'));
         $copy = $bench->iq->invoke($this->start('hooked'));
@@ -157,11 +144,11 @@ class StartEventTest extends RunnerTestCase
         };
         $bench->iq->register('hooked', static fn (): HookedWorkflow => new HookedWorkflow($executions, $storeIsDown));
 
-        $report = $bench->iq->invoke($this->start('hooked'));
+        $thrown = $this->thrownBy($this->start('hooked'));
 
-        self::assertSame(Outcome::Aborted, $report->outcome, 'Neuron\'s own exception classes are not a broken rule when a hook throws them.');
-        self::assertSame(Code::NotExecuted->value, $report->code);
-        self::assertSame(PersistenceException::class, $report->errorClass);
+        self::assertSame(Code::NotExecuted, $thrown->reason, 'Neuron\'s own exception classes are not a broken rule when a hook throws them.');
+        self::assertSame(Outcome::Aborted->value, $this->reportsSent()[0]['outcome']);
+        self::assertSame(PersistenceException::class, $this->reportsSent()[0]['errorClass']);
         self::assertNull($this->ledgerRecord());
     }
 
@@ -170,7 +157,7 @@ class StartEventTest extends RunnerTestCase
     {
         $bench = $this->benchWithMisrouted($backend);
 
-        $report = $bench->iq->invoke($this->start('misrouted', self::APPLICATION, ['event' => $this->carried(new StartEvent())]));
+        $report = $bench->iq->invoke($this->start('misrouted', ['event' => $this->carried(new StartEvent())]));
 
         self::assertSame(Outcome::Completed, $report->outcome);
         self::assertSame(1, $bench->executions->count(CompleteNode::class));

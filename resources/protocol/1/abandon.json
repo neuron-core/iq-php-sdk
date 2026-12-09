@@ -1,9 +1,9 @@
 {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "title": "Abandon",
-    "description": "POST {endpoint}. The order to abandon a run, sent only when an operator asks. It is fenced with the run ID, and with the attempt when the run exists, and answered in the request.",
+    "description": "POST {endpoint}. The order to abandon a run, sent only when an operator asks. It is fenced with the run ID and the attempt a snapshot showed, and answered in the request.",
     "type": "object",
-    "required": ["protocol", "verb", "definition", "workflowId", "runId"],
+    "required": ["protocol", "verb", "definition", "workflowId", "runId", "attempt"],
     "properties": {
         "protocol": {
             "$ref": "definitions.json#/$defs/protocol"

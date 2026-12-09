@@ -29,7 +29,7 @@ class Row16StartMeetsFailedRunTest extends FailureTableTestCase
         $onTheQueue = $this->shop->checkout(self::ORDER, self::NOTE);
         $inPlace = $this->shop->checkout(self::ORDER, self::NOTE, inPlace: true);
         $refused = $this->awaitReport(self::ORDER, 'refused');
-        $spent = $this->awaitClosed($refused['runId'], 'spent');
+        $this->awaitClosed($refused['runId'], 'spent');
 
         self::assertSame([409, 409], [$onTheQueue['status'], $inPlace['status']]);
         self::assertSame($failed, $this->stored(self::ORDER), 'The failed run holds the order as before.');
@@ -37,7 +37,6 @@ class Row16StartMeetsFailedRunTest extends FailureTableTestCase
         self::assertSame(1, $this->shop->nodeRuns->timesEntered(AwaitPaymentNode::class, self::ORDER));
         self::assertSame(['run_in_flight', null, $failed], [$refused['code'], $refused['executedAttempt'], $refused['run']]);
         self::assertNotSame($failed['runId'], $refused['runId'], 'The start run in the request had reserved a run ID that never ran.');
-        self::assertNull($spent['code'], 'A start of the shop has no operator: the platform marks it spent and shows its code to nobody.');
         $this->assertThePlatformHoldsTheStoredRun(self::ORDER, $failed['runId']);
     }
 

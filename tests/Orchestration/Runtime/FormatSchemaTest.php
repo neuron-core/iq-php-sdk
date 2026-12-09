@@ -16,7 +16,7 @@ class FormatSchemaTest extends TestCase
 {
     protected const INSPECT = ['protocol' => 1, 'verb' => 'inspect', 'definition' => 'order-fulfilment', 'workflowId' => 'order:123'];
 
-    protected const START = self::INSPECT + ['verb' => 'start', 'invocationId' => 'inv_01JB2M', 'runId' => '1-01JB2M8Q3W', 'expiresAt' => 1791368100];
+    protected const WAKE = ['verb' => 'wake', 'invocationId' => 'inv_01JB2M', 'runId' => '1-01JB2M8Q3W', 'attempt' => 1] + self::INSPECT;
 
     /**
      * @param array<string, mixed> $message
@@ -35,6 +35,23 @@ class FormatSchemaTest extends TestCase
     }
 
     /**
+     * No message carries the definition of a minted run ID any more: it is put to the rows of FormatTest alone.
+     */
+    #[DataProvider('mintedRunIds')]
+    public function test_the_definition_of_a_minted_run_id_accepts_one_exactly_when_format_does(string $value, bool $expected): void
+    {
+        self::assertSame($expected, ProtocolSchema::violationsOfDefinition('mintedRunId', $value) === []);
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function mintedRunIds(): array
+    {
+        return FormatTest::mintedRunIds();
+    }
+
+    /**
      * @return iterable<string, array{string, array<string, mixed>, string, mixed, bool}>
      */
     public static function identifiers(): iterable
@@ -43,8 +60,7 @@ class FormatSchemaTest extends TestCase
             'definition' => ['inspect', self::INSPECT, 'definition', FormatTest::definitions()],
             'workflowId' => ['inspect', self::INSPECT, 'workflowId', FormatTest::workflowIds()],
             'runId' => ['inspect', self::INSPECT, 'runId', FormatTest::runIds()],
-            'minted runId' => ['start', ['verb' => 'start'] + self::START, 'runId', FormatTest::mintedRunIds()],
-            'invocationId' => ['start', ['verb' => 'start'] + self::START, 'invocationId', FormatTest::invocationIds()],
+            'invocationId' => ['wake', self::WAKE, 'invocationId', FormatTest::invocationIds()],
         ];
 
         foreach ($rows as $identifier => [$schema, $message, $field, $values]) {

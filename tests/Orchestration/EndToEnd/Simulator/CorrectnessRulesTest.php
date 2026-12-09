@@ -11,85 +11,17 @@ use NeuronCore\IQ\Tests\Support\EndToEnd\WireLog;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_column;
-use function array_key_exists;
 use function time;
 
 /**
- * Rules 1 to 5 of appendix B of the design, the five that correctness
- * depends on: how the platform simulator writes its own orders.
+ * Rules 2, 3 and 5 of appendix B of the design, three of the rules that
+ * correctness depends on: how the platform simulator writes its own orders.
+ * Rules 1 and 4 are withdrawn, because the platform starts no run.
  */
 class CorrectnessRulesTest extends SimulatorTestCase
 {
     /** A second definition of the application, which a test publishes beside the one every test begins with. */
     protected const RETURNS = 'order-returns';
-
-    // ----------------------------------------------------------------
-    // Rule 1: never use a run ID twice; a start keeps one use-by time
-    // ----------------------------------------------------------------
-
-    public function test_two_firings_for_one_workflow_id_get_two_run_ids(): void
-    {
-        $first = $this->startByThePlatform();
-        $second = $this->startByThePlatform();
-
-        self::assertNotSame($first, $second);
-        self::assertMatchesRegularExpression('/^1-[A-Za-z0-9][A-Za-z0-9_-]{0,119}$/', $first);
-    }
-
-    public function test_a_start_carries_a_use_by_time_its_lifetime_ahead(): void
-    {
-        $this->platform->configure(['startLifetime' => 700]);
-
-        $runId = $this->startByThePlatform();
-
-        self::assertSame(700, $this->secondsAStartWasGivenWhenFirstSent($runId));
-    }
-
-    public function test_the_use_by_time_of_a_start_is_fixed_when_the_start_is_first_sent(): void
-    {
-        $runId = $this->platform->fire(self::DEFINITION, self::WORKFLOW_ID)['runId'];
-        // The start cannot leave for a minute: the endpoint asked for time, or it stopped verifying the signature.
-        $this->timePasses(60);
-
-        $this->tick();
-
-        self::assertSame(self::START_LIFETIME, $this->secondsAStartWasGivenWhenFirstSent($runId), 'The minute it waited is not taken from its lifetime.');
-    }
-
-    public function test_a_start_cannot_be_given_more_than_an_hour(): void
-    {
-        $this->expectExceptionMessage('A start lives 3600 seconds at most.');
-
-        $this->platform->configure(['startLifetime' => 3601]);
-    }
-
-    public function test_a_start_cannot_be_given_less_than_ten_minutes(): void
-    {
-        $this->expectExceptionMessage('A start lives 600 seconds at least.');
-
-        $this->platform->configure(['startLifetime' => 599]);
-    }
-
-    public function test_a_test_that_shrinks_the_lower_bound_can_see_a_start_expire_sooner(): void
-    {
-        $this->platform->configure(['shortestStartLifetime' => 2, 'startLifetime' => 2]);
-
-        $runId = $this->startByThePlatform();
-
-        self::assertSame(2, $this->secondsAStartWasGivenWhenFirstSent($runId));
-    }
-
-    public function test_a_start_sent_again_is_the_same_message_with_its_run_id_and_its_use_by_time(): void
-    {
-        $this->endpoint->answerNext('start', 500, ['code' => 'internal_error']);
-
-        $this->startByThePlatform();
-        $this->timePasses(self::RESEND_DELAY);
-        $this->tick();
-
-        [$first, $again] = $this->sent(WireLog::START);
-        self::assertSame($first, $again);
-    }
 
     // ----------------------------------------------------------------
     // Rule 2: a fence the application itself reported, never a guess
@@ -108,26 +40,14 @@ class CorrectnessRulesTest extends SimulatorTestCase
     public function test_a_wake_carries_the_attempt_an_inspect_returned(): void
     {
         $this->platform->configure(['retryDelay' => 0]);
-        $runId = $this->startByThePlatform();
-        $this->application->announce($runId, self::WORKFLOW_ID, ['origin' => 'platform', 'leaseSeconds' => 1, 'at' => time() - 1]);
+        $runId = self::runId();
+        $this->application->announce($runId, self::WORKFLOW_ID, ['leaseSeconds' => 1, 'at' => time() - 1]);
         $this->endpoint->showNext(Shown::failed($runId, 4));
 
         $this->tick();
         $this->tick();
 
         self::assertSame(4, $this->sent(WireLog::WAKE)[0]['attempt']);
-    }
-
-    public function test_the_abandon_of_a_start_nothing_was_heard_of_carries_its_run_id_and_no_attempt(): void
-    {
-        $runId = $this->startByThePlatform();
-
-        $this->platform->abandon($runId);
-        $this->tick();
-
-        [$abandon] = $this->sent(WireLog::ABANDON);
-        self::assertSame($runId, $abandon['runId']);
-        self::assertFalse(array_key_exists('attempt', $abandon));
     }
 
     public function test_the_abandon_of_a_run_a_snapshot_named_carries_the_attempt_shown(): void
@@ -145,7 +65,7 @@ class CorrectnessRulesTest extends SimulatorTestCase
         $runId = self::runId();
         $this->application->announce($runId, self::WORKFLOW_ID, ['leaseSeconds' => 600]);
 
-        $this->expectExceptionMessage('The platform holds no attempt for this run and did not send its start');
+        $this->expectExceptionMessage('No snapshot has named this run: the platform holds no attempt to fence an abandon with.');
 
         $this->platform->abandon($runId);
     }
@@ -178,7 +98,7 @@ class CorrectnessRulesTest extends SimulatorTestCase
 
         self::assertSame([$refused, $holder['runId']], array_column($this->platform->runsOf(self::WORKFLOW_ID), 'runId'));
         $adopted = $this->held($holder['runId']);
-        self::assertSame([self::DEFINITION, 'application', 'open', $holder], [$adopted['definition'], $adopted['origin'], $adopted['state'], $adopted['run']]);
+        self::assertSame([self::DEFINITION, 'open', $holder], [$adopted['definition'], $adopted['state'], $adopted['run']]);
     }
 
     public function test_a_run_adopted_from_a_snapshot_is_woken_like_any_run_under_the_definition_shown(): void
@@ -283,37 +203,6 @@ class CorrectnessRulesTest extends SimulatorTestCase
     }
 
     // ----------------------------------------------------------------
-    // Rule 4: one start per firing of a trigger
-    // ----------------------------------------------------------------
-
-    public function test_a_firing_named_twice_issues_one_start(): void
-    {
-        $first = $this->platform->fire(self::DEFINITION, self::WORKFLOW_ID, 'nightly-2026-10-09');
-        $again = $this->platform->fire(self::DEFINITION, self::WORKFLOW_ID, 'nightly-2026-10-09');
-
-        $this->tick();
-        $this->tick();
-
-        self::assertSame($first['runId'], $again['runId']);
-        self::assertCount(1, $this->sent(WireLog::START));
-    }
-
-    public function test_two_firings_issue_two_starts(): void
-    {
-        $this->platform->fire(self::DEFINITION, self::WORKFLOW_ID, 'nightly-2026-10-09');
-        $this->platform->fire(self::DEFINITION, self::WORKFLOW_ID, 'nightly-2026-10-10');
-
-        self::assertSame(['start trigger: 202', 'start trigger: 202'], $this->tick());
-    }
-
-    public function test_a_start_that_was_accepted_is_not_sent_at_the_next_tick(): void
-    {
-        $this->startByThePlatform();
-
-        self::assertSame([], $this->tick());
-    }
-
-    // ----------------------------------------------------------------
     // Rule 5: abandon only when an operator asks
     // ----------------------------------------------------------------
 
@@ -347,8 +236,8 @@ class CorrectnessRulesTest extends SimulatorTestCase
     #[DataProvider('answersThatPutAQuestionOff')]
     public function test_an_abandon_leaves_with_the_next_tick_whatever_the_platform_asked_about_the_run_before(int $status): void
     {
-        $runId = $this->startByThePlatform();
-        $this->timePasses(self::START_LIFETIME + self::START_SILENCE);
+        $runId = $this->runOfTheApplication();
+        $this->timePasses(self::PERIODIC_READ);
         $this->endpoint->answerNext('inspect', $status, ['code' => 'invalid_request']);
         $this->tick();
 
@@ -399,16 +288,5 @@ class CorrectnessRulesTest extends SimulatorTestCase
         }
 
         return $runId;
-    }
-
-    /**
-     * @return int the seconds between the moment the platform first sent a start, by its own clock, and the
-     *             use-by time the start carries
-     */
-    protected function secondsAStartWasGivenWhenFirstSent(string $runId): int
-    {
-        [$start] = $this->held($runId)['orders'];
-
-        return $this->sent(WireLog::START)[0]['expiresAt'] - (int) $start['acceptedAt'];
     }
 }

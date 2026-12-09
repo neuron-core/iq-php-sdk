@@ -27,7 +27,7 @@ class Row08SlowWorkerTakenForDeadTest extends FailureTableTestCase
         // The body of the first node outlives the lease of its worker: it stands there until the run was taken over.
         $this->shop->faults->plan('await-payment.' . self::ORDER, Faults::HOLD);
         $this->shop->startWorker(SpoolDispatcher::SEGMENTS, self::SHORT_LEASE);
-        $runId = $this->fire(self::ORDER);
+        $runId = $this->checkout(self::ORDER);
         $this->await('the slow worker stands in the body of the first node', fn (): bool => $this->shop->faults->pending('await-payment.' . self::ORDER) === []);
         $leaseExpiresAt = (int) $this->stored(self::ORDER)['leaseExpiresAt'];
         $this->theClockOfThePlatformRunsAhead();

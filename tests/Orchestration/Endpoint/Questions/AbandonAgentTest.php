@@ -34,8 +34,6 @@ class AbandonAgentTest extends QuestionsTestCase
 
     protected const STALE_ATTEMPT = 'a stale attempt';
 
-    protected const NO_ATTEMPT = 'no attempt';
-
     protected const ANOTHER_RUN_ID = 'the run ID of another run';
 
     #[DataProvider('fencesOnBackends')]
@@ -137,7 +135,6 @@ class AbandonAgentTest extends QuestionsTestCase
         return self::onEachBackend([
             self::RIGHT_ATTEMPT => [self::RIGHT_ATTEMPT],
             self::STALE_ATTEMPT => [self::STALE_ATTEMPT],
-            self::NO_ATTEMPT => [self::NO_ATTEMPT],
             self::ANOTHER_RUN_ID => [self::ANOTHER_RUN_ID],
         ]);
     }
@@ -153,7 +150,6 @@ class AbandonAgentTest extends QuestionsTestCase
 
         return $this->aboutTheThread(match ($fence) {
             self::STALE_ATTEMPT => $this->abandon($held['runId'], $held['attempt'] + 1),
-            self::NO_ATTEMPT => $this->abandon($held['runId']),
             self::ANOTHER_RUN_ID => $this->abandon('1-another-run', $held['attempt']),
             default => $this->abandon($held['runId'], $held['attempt']),
         });

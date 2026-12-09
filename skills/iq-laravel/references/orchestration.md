@@ -1,6 +1,6 @@
 # Orchestration in Laravel
 
-Orchestration is the advanced stage of IQ. Read this file only when the developer asks for it: durable runs, timers, retries or scheduled starts the platform drives, runs that survive a crash, a deploy or a wait of days, or one of its pieces by name (definitions, the queues, the endpoint, `iq:sync`, `InvocationSettled`).
+Orchestration is the advanced stage of IQ. Read this file only when the developer asks for it: durable runs, timers or retries the platform drives, runs that survive a crash, a deploy or a wait of days, or one of its pieces by name (definitions, the queues, the endpoint, `iq:sync`, `InvocationSettled`).
 
 It comes after the stages of the skill, and changes none of them: the package is installed, `IQ_API_KEY` is set, and tracing and evaluation keep working as they are. This stage wires the rest of the package: the definitions, the workflow store, two queues, the endpoint the platform calls and the sync of a deploy. Then the turns of every registered agent go through `$iq->workflow()`.
 

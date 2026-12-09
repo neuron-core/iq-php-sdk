@@ -17,15 +17,14 @@ use function in_array;
 class FieldPresenceTest extends RequestTestCase
 {
     protected const REQUIRED = [
-        'start' => ['invocationId', 'definition', 'workflowId', 'runId', 'expiresAt'],
         'wake' => ['invocationId', 'definition', 'workflowId', 'runId', 'attempt'],
         'inspect' => ['definition', 'workflowId'],
-        'abandon' => ['definition', 'workflowId', 'runId'],
+        'abandon' => ['definition', 'workflowId', 'runId', 'attempt'],
     ];
 
-    protected const OPTIONAL = ['inspect' => ['runId'], 'abandon' => ['attempt']];
+    protected const OPTIONAL = ['inspect' => ['runId']];
 
-    protected const INSTANTS_AND_COUNTERS = ['expiresAt', 'attempt'];
+    protected const COUNTERS = ['attempt'];
 
     #[DataProvider('requiredFields')]
     public function test_a_message_without_a_field_its_verb_requires_is_answered_400_invalid_request_and_does_nothing(string $backend, string $verb, string $field): void
@@ -89,7 +88,7 @@ class FieldPresenceTest extends RequestTestCase
     {
         $this->shop($backend);
 
-        $answer = $this->deliver(['verb' => 'ping', 'definition' => 7, 'workflowId' => '__ledger', 'runId' => null, 'attempt' => 0, 'expiresAt' => 'never']);
+        $answer = $this->deliver(['verb' => 'ping', 'definition' => 7, 'workflowId' => '__ledger', 'runId' => null, 'attempt' => 0]);
 
         self::assertSame([200, '{"protocols":[1]}'], self::statusAndBody($answer));
         $this->assertNothingWasDone();
@@ -144,7 +143,7 @@ class FieldPresenceTest extends RequestTestCase
         $rows = [];
 
         foreach (self::fields(self::REQUIRED) + self::fields(self::OPTIONAL) as $case => [$verb, $field]) {
-            foreach ($strangers[in_array($field, self::INSTANTS_AND_COUNTERS, true) ? 'integer' : 'text'] as $type => $value) {
+            foreach ($strangers[in_array($field, self::COUNTERS, true) ? 'integer' : 'text'] as $type => $value) {
                 $rows["{$case}, sent as {$type}"] = [$verb, $field, $value];
             }
         }
@@ -158,13 +157,9 @@ class FieldPresenceTest extends RequestTestCase
     public static function fieldsOfAnotherVerb(): array
     {
         return self::onEveryBackend([
-            'a start that carries an attempt' => ['start', 202, 'attempt'],
-            'a wake that carries a use-by time' => ['wake', 202, 'expiresAt'],
             'an inspect that carries an attempt' => ['inspect', 200, 'attempt'],
             'an inspect that carries an invocation ID' => ['inspect', 200, 'invocationId'],
-            'an inspect that carries a use-by time' => ['inspect', 200, 'expiresAt'],
             'an abandon that carries an invocation ID' => ['abandon', 200, 'invocationId'],
-            'an abandon that carries a use-by time' => ['abandon', 200, 'expiresAt'],
         ]);
     }
 
@@ -191,7 +186,6 @@ class FieldPresenceTest extends RequestTestCase
     protected function message(string $verb): array
     {
         return match ($verb) {
-            'start' => $this->start(),
             'wake' => $this->wake(attempt: 1),
             'inspect' => $this->inspect(self::RUN_ID),
             default => $this->abandon(attempt: 1),

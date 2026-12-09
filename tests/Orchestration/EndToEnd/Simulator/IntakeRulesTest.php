@@ -10,7 +10,6 @@ use NeuronCore\IQ\Tests\Support\EndToEnd\Shown;
 use NeuronCore\IQ\Tests\Support\EndToEnd\SimulatorTestCase;
 use NeuronCore\IQ\Tests\Support\EndToEnd\WireLog;
 use PHPUnit\Framework\Attributes\DataProvider;
-use RuntimeException;
 
 use function array_column;
 use function json_encode;
@@ -40,14 +39,14 @@ class IntakeRulesTest extends SimulatorTestCase
         self::assertSame(['status' => 200, 'body' => ['recorded' => true]], $answer);
     }
 
-    public function test_a_report_for_a_run_the_platform_never_started_is_recorded_and_the_run_is_held(): void
+    public function test_a_report_of_a_run_the_platform_never_heard_of_is_recorded_and_the_run_is_held(): void
     {
         $runId = self::runId();
 
         $status = $this->application->report($runId, self::WORKFLOW_ID, 'suspended', Shown::suspended($runId, 1, null), ['executedAttempt' => 1]);
 
         self::assertSame(200, $status);
-        self::assertSame(['application', 'open', 'suspended'], [$this->held($runId)['origin'], $this->held($runId)['state'], $this->held($runId)['run']['status']]);
+        self::assertSame(['open', 'suspended'], [$this->held($runId)['state'], $this->held($runId)['run']['status']]);
     }
 
     /**
@@ -307,32 +306,19 @@ class IntakeRulesTest extends SimulatorTestCase
         self::assertSame(['wake timer:1: 202'], $this->tick());
     }
 
-    public function test_a_start_is_minted_with_the_highest_published_version(): void
-    {
-        $this->application->sync([1, 3, 2]);
-
-        self::assertStringStartsWith('3-', $this->startByThePlatform());
-    }
-
-    public function test_no_start_is_issued_for_a_definition_no_sync_published(): void
-    {
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage("No sync published a definition named 'unknown'");
-
-        $this->platform->fire('unknown', self::WORKFLOW_ID);
-    }
-
     // ----------------------------------------------------------------
     // Rule 18: alert
     // ----------------------------------------------------------------
 
-    public function test_an_announcement_of_a_platform_start_the_platform_never_issued_raises_an_alert(): void
+    public function test_an_announcement_of_a_start_of_the_platform_is_answered_400_invalid_request_and_nothing_is_recorded(): void
     {
         $runId = self::runId();
 
-        $this->application->announce($runId, self::WORKFLOW_ID, ['origin' => 'platform']);
+        $status = $this->application->announce($runId, self::WORKFLOW_ID, ['origin' => 'platform']);
 
-        self::assertSame([['unissued_order', $runId]], $this->alerts());
+        self::assertSame(400, $status, 'Only the application starts a run.');
+        self::assertSame([], $this->platform->runsOf(self::WORKFLOW_ID));
+        self::assertSame([], $this->alerts());
     }
 
     public function test_an_announcement_of_a_platform_wake_the_platform_never_issued_raises_an_alert(): void
@@ -344,32 +330,35 @@ class IntakeRulesTest extends SimulatorTestCase
         self::assertSame([['unissued_order', $runId]], $this->alerts());
     }
 
-    public function test_a_report_of_a_platform_start_the_platform_never_issued_raises_an_alert_with_no_announcement_before_it(): void
+    public function test_a_report_of_a_platform_wake_the_platform_never_issued_raises_an_alert_with_no_announcement_before_it(): void
     {
         $runId = self::runId();
 
-        $this->application->report($runId, self::WORKFLOW_ID, 'suspended', Shown::suspended($runId, 1, null), ['origin' => 'platform', 'executedAttempt' => 1, 'claimed' => true]);
+        $this->application->report($runId, self::WORKFLOW_ID, 'suspended', Shown::suspended($runId, 2, null), ['verb' => 'wake', 'origin' => 'platform', 'executedAttempt' => 2]);
 
         self::assertSame([['unissued_order', $runId]], $this->alerts());
     }
 
-    public function test_the_run_of_a_start_the_platform_never_issued_is_held_all_the_same(): void
+    public function test_the_run_of_a_wake_the_platform_never_issued_is_held_all_the_same(): void
     {
         $runId = self::runId();
-        $this->application->announce($runId, self::WORKFLOW_ID, ['origin' => 'platform']);
+        $this->application->announce($runId, self::WORKFLOW_ID, ['verb' => 'wake', 'origin' => 'platform', 'attempt' => 1]);
 
-        $this->application->report($runId, self::WORKFLOW_ID, 'suspended', Shown::suspended($runId, 1, time() - 1), ['origin' => 'platform', 'executedAttempt' => 1, 'claimed' => true]);
+        $this->application->report($runId, self::WORKFLOW_ID, 'suspended', Shown::suspended($runId, 2, time() - 1), ['verb' => 'wake', 'origin' => 'platform', 'executedAttempt' => 2]);
 
         self::assertSame(['wake timer:1: 202'], $this->tick(), 'The application wins.');
     }
 
-    public function test_the_announcement_of_a_start_the_platform_issued_raises_no_alert(): void
+    public function test_the_announcement_of_a_wake_the_platform_issued_raises_no_alert(): void
     {
-        $runId = $this->startByThePlatform();
+        $runId = $this->runOfTheApplication(run: Shown::suspended(self::runId(), 2, time() - 1));
+        $this->tick();
 
         $this->application->announce($runId, self::WORKFLOW_ID, [
+            'verb' => 'wake',
             'origin' => 'platform',
-            'invocationId' => $this->sent(WireLog::START)[0]['invocationId'],
+            'attempt' => 2,
+            'invocationId' => $this->sent(WireLog::WAKE)[0]['invocationId'],
         ]);
 
         self::assertSame([], $this->alerts());

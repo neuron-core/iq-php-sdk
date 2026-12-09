@@ -283,7 +283,7 @@ class ReportTest extends RunnerTestCase
         $this->registerPlatformGoingDownMidSegment($bench, status: 503);
         $bench->iq->setDispatcher(new UnreachableQueue());
 
-        $report = $bench->iq->invoke($this->start('busy', self::APPLICATION));
+        $report = $bench->iq->invoke($this->start('busy'));
 
         self::assertSame(Outcome::Completed, $report->outcome);
         self::assertSame(1, $report->executedAttempt);

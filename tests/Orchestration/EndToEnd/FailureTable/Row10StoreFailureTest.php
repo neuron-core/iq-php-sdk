@@ -27,11 +27,11 @@ class Row10StoreFailureTest extends FailureTableTestCase
 
     public function test_a_store_that_cannot_be_read_for_the_report_is_reported_as_unread_and_the_platform_asks(): void
     {
+        // The checkout reads the store before it queues the start: the faults are planned once it has.
+        $runId = $this->checkout(self::ORDER);
         // A worker reads the store twice for a start: the ledger for its claim, then the run for its report.
         $this->shop->faults->plan(FaultyStore::READ, Faults::PASS, Faults::FAIL);
         $this->startWorkers();
-        $runId = $this->fire(self::ORDER);
-        $this->platform->tick();
         $unread = Wait::until('the report arrived', fn (): array|false => $this->reports(self::ORDER)[0] ?? false);
         $heldBeforeItAsked = $this->platform->run($runId);
 
@@ -50,7 +50,7 @@ class Row10StoreFailureTest extends FailureTableTestCase
         // The fourth write of a worker for a start commits the suspension of the run: the store holds it, the worker never learns so.
         $this->shop->faults->plan(FaultyStore::WRITTEN, Faults::PASS, Faults::PASS, Faults::PASS, Faults::FAIL);
         $this->startWorkers();
-        $runId = $this->fire(self::ORDER);
+        $runId = $this->checkout(self::ORDER);
         $failed = $this->awaitReport(self::ORDER, 'failed');
         $this->awaitWait($runId, 'wait_for_event');
 

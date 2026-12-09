@@ -10,6 +10,8 @@ use NeuronCore\IQ\Orchestration\Outcome;
 use NeuronCore\IQ\Orchestration\Report;
 use NeuronCore\IQ\Tests\Stub\AwaitPaymentNode;
 use NeuronCore\IQ\Tests\Stub\CompleteNode;
+use NeuronCore\IQ\Tests\Stub\FlakyNode;
+use NeuronCore\IQ\Tests\Stub\FlakyWorkflow;
 use NeuronCore\IQ\Tests\Stub\Runner\UnreachableQueue;
 use NeuronCore\IQ\Tests\Stub\WaitingWorkflow;
 use NeuronCore\IQ\Tests\Support\Runner\RunnerTestCase;
@@ -56,7 +58,7 @@ class AnnouncementTest extends RunnerTestCase
             'protocol' => 1,
             'invocationId' => 'inv_start',
             'verb' => 'start',
-            'origin' => 'platform',
+            'origin' => 'application',
             'definition' => 'order',
             'workflowId' => self::WORKFLOW_ID,
             'runId' => self::RUN_ID,
@@ -103,7 +105,7 @@ class AnnouncementTest extends RunnerTestCase
         $bench = $this->benchOn($backend);
         $bench->platform->failNext(1, 401);
 
-        $report = $bench->iq->invoke($this->start('greeting', self::APPLICATION));
+        $report = $bench->iq->invoke($this->start('greeting'));
 
         self::assertSame(Outcome::Completed, $report->outcome);
         self::assertSame(1, $bench->executions->count(CompleteNode::class));
@@ -134,7 +136,7 @@ class AnnouncementTest extends RunnerTestCase
         $bench = $this->benchOn($backend);
         $this->platformAndQueueRefuseTheAnnouncement($bench);
 
-        $thrown = $this->thrownBy($this->start('greeting', self::APPLICATION));
+        $thrown = $this->thrownBy($this->start('greeting'));
 
         self::assertSame(Code::AnnounceFailed, $thrown->reason);
         $bench->platform->assertReported(self::WORKFLOW_ID, Outcome::Aborted, Code::AnnounceFailed->value);
@@ -146,7 +148,7 @@ class AnnouncementTest extends RunnerTestCase
         $bench = $this->benchOn($backend);
         $this->platformAndQueueRefuseTheAnnouncement($bench);
 
-        $this->thrownBy($this->start('greeting', self::APPLICATION));
+        $this->thrownBy($this->start('greeting'));
 
         self::assertSame(Code::AnnounceFailed->value, $this->reportsSent()[0]['code']);
         self::assertSame(RuntimeException::class, $this->reportsSent()[0]['errorClass']);
@@ -158,7 +160,7 @@ class AnnouncementTest extends RunnerTestCase
         $bench = $this->benchOn($backend);
         $this->platformAndQueueRefuseTheAnnouncement($bench);
 
-        $thrown = $this->thrownBy($this->start('greeting', self::APPLICATION));
+        $thrown = $this->thrownBy($this->start('greeting'));
 
         self::assertInstanceOf(RuntimeException::class, $thrown->getPrevious());
         self::assertSame('The queue is down.', $thrown->getPrevious()->getMessage());
@@ -170,7 +172,7 @@ class AnnouncementTest extends RunnerTestCase
         $bench = $this->benchOn($backend);
         $this->platformAndQueueRefuseTheAnnouncement($bench);
 
-        $this->thrownBy($this->start('greeting', self::APPLICATION));
+        $this->thrownBy($this->start('greeting'));
 
         self::assertNull($this->reportsSent()[0]['claimed']);
         self::assertNull($this->reportsSent()[0]['executedAttempt']);
@@ -179,16 +181,18 @@ class AnnouncementTest extends RunnerTestCase
     }
 
     #[DataProvider('backends')]
-    public function test_a_platform_start_runs_although_the_queue_refuses_its_announcement_too(string $backend): void
+    public function test_a_wake_of_the_platform_runs_although_the_queue_refuses_its_announcement_too(string $backend): void
     {
         $bench = $this->benchOn($backend);
+        $executions = $bench->executions;
+        $bench->iq->register('flaky', static fn (): FlakyWorkflow => new FlakyWorkflow($executions));
+        $failed = $bench->iq->invoke($this->start('flaky'));
         $this->platformAndQueueRefuseTheAnnouncement($bench);
 
-        $report = $bench->iq->invoke($this->start('greeting'));
+        $report = $bench->iq->invoke($this->wake('flaky', $failed));
 
         self::assertSame(Outcome::Completed, $report->outcome);
-        self::assertTrue($report->claimed);
-        self::assertSame(1, $bench->executions->count(CompleteNode::class));
+        self::assertSame(2, $bench->executions->count(FlakyNode::class));
     }
 
     #[DataProvider('backends')]

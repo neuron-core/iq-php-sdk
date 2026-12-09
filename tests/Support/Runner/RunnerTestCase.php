@@ -71,16 +71,16 @@ abstract class RunnerTestCase extends IQTestCase
     }
 
     /**
-     * A start as it waits in the queue: the platform's, or one the application dispatched.
+     * A start the application dispatched, as it waits in the queue.
      *
      * @param array<string, mixed> $fields the fields that differ
      */
-    protected function start(string $definition, string $origin = self::PLATFORM, array $fields = []): Invocation
+    protected function start(string $definition, array $fields = []): Invocation
     {
         return Invocation::fromArray($fields + [
             'invocationId' => 'inv_start',
             'verb' => Verb::Start->value,
-            'origin' => $origin,
+            'origin' => self::APPLICATION,
             'definition' => $definition,
             'workflowId' => self::WORKFLOW_ID,
             'runId' => self::RUN_ID,

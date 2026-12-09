@@ -9,17 +9,19 @@ use NeuronCore\IQ\Tests\Support\EndToEnd\WireLog;
 use NeuronCore\IQ\Tests\Support\ExampleApp\AwaitPaymentNode;
 use NeuronCore\IQ\Tests\Support\ExampleApp\Faults;
 use NeuronCore\IQ\Tests\Support\ExampleApp\ShipOrderNode;
+use NeuronCore\IQ\Tests\Support\ExampleApp\SpoolDispatcher;
 use NeuronCore\IQ\Orchestration\Verb;
 
 use function array_column;
+use function microtime;
 
 use const SIGKILL;
 
 /**
  * Row 11 of section 7 of the design: a job is accepted and never runs. The
- * platform hears nothing and asks. A wake is sent again. A start is asked
- * about after its use-by time, too late to be sent again, and closed as lost
- * when it is unclaimed: a 202 promised nothing.
+ * platform hears nothing and asks about a wake, which it sends again: a 202
+ * promised nothing. A start of the shop whose job is lost before it
+ * announced anything is never heard of.
  *
  * The queue of the shop hands a message out once: a worker that dies with a
  * message it has just taken loses the job.
@@ -28,8 +30,11 @@ class Row11JobAcceptedAndNeverRunTest extends FailureTableTestCase
 {
     protected const ORDER = 'R1101';
 
-    /** A start lives two seconds and is asked about a moment later; a wake is asked about after half a second of silence. */
-    protected const PLATFORM = ['shortestStartLifetime' => 2, 'startLifetime' => 2, 'startSilence' => 0.3, 'wakeSilence' => 0.5] + parent::PLATFORM;
+    /** A wake is asked about after half a second of silence. */
+    protected const PLATFORM = ['wakeSilence' => 0.5] + parent::PLATFORM;
+
+    /** Seconds the test watches the platform after the start was lost: more than any silence it asks after. */
+    protected const WATCHED = 1.5;
 
     public function test_a_wake_that_was_accepted_and_never_ran_is_asked_about_and_sent_again(): void
     {
@@ -54,24 +59,24 @@ class Row11JobAcceptedAndNeverRunTest extends FailureTableTestCase
         $this->assertNodeBodiesFinished(self::ORDER, awaitPayment: 1, ship: 1);
     }
 
-    public function test_a_start_that_was_accepted_and_never_ran_is_asked_about_after_its_use_by_time_and_closed_as_lost(): void
+    public function test_a_start_of_the_shop_whose_job_is_lost_before_it_announced_anything_is_never_heard_of(): void
     {
         $this->shop->faults->plan('worker.taken', Faults::DIE);
         $worker = $this->shop->startWorker();
-        $runId = $this->fire(self::ORDER);
+        $runId = $this->checkout(self::ORDER);
         $this->await('the worker died with the start', static fn (): bool => !$worker->isRunning());
 
-        $this->shop->startWorker();
-        $this->awaitClosed($runId, 'lost');
+        $this->startWorkers();
+        $watchedUntil = microtime(true) + self::WATCHED;
+        $this->await('the platform was watched long enough', static fn (): bool => microtime(true) >= $watchedUntil);
 
-        [$start] = $this->crossed(WireLog::START, self::ORDER);
-        [$asked] = $this->crossed(WireLog::INSPECT, self::ORDER);
-        self::assertSame(202, $start['status']);
-        self::assertCount(1, $this->crossed(WireLog::START, self::ORDER), 'Too late to be sent again, and never replaced.');
-        self::assertGreaterThanOrEqual($start['fields']['expiresAt'], (int) $asked['headers']['webhook-timestamp'], 'Asked about only after its use-by time.');
-        self::assertSame([$runId, null, false], [$asked['fields']['runId'], $asked['answer']['run'], $asked['answer']['claimed']]);
-        self::assertSame([], $this->crossed(WireLog::ANNOUNCEMENT, self::ORDER), 'The platform heard nothing of the start.');
+        self::assertSame(SIGKILL, $worker->endedBy());
+        self::assertSame([], $this->shop->queue()->waiting(SpoolDispatcher::SEGMENTS), 'The queue handed the start out once.');
+        self::assertNull($this->platform->find($runId), 'The platform never heard of the run.');
+        self::assertSame([], $this->platform->wire()->of(WireLog::ANNOUNCEMENT, self::workflowIdOf(self::ORDER)));
+        self::assertSame([], $this->crossed(WireLog::INSPECT, self::ORDER), 'Nobody asks about a run nobody heard of.');
         self::assertSame(0, $this->shop->nodeRuns->timesEntered(AwaitPaymentNode::class, self::ORDER));
         self::assertSame([], $this->shop->stored(), 'Neither a run nor a ledger entry exists.');
+        self::assertSame([], $this->platform->alerts());
     }
 }

@@ -13,10 +13,10 @@ use function time;
 use const JSON_THROW_ON_ERROR;
 
 /**
- * "The platform sends three orders and asks two questions. Nothing else comes
- * in": a signed message under any other verb is answered 400 invalid_request.
- * Each one here carries every field a segment could need, so that it would be
- * queued if its verb were taken.
+ * "The platform sends two orders and two questions. Nothing else goes from the
+ * platform to the application": a signed message under any other verb, start
+ * included, is answered 400 invalid_request. Each one here carries every field
+ * a segment could need, so that it would be queued if its verb were taken.
  */
 class VerbTest extends RequestTestCase
 {
@@ -61,6 +61,7 @@ class VerbTest extends RequestTestCase
     public static function verbsOfTheApplicationsOwnQueue(): array
     {
         return self::onEveryBackend([
+            'start, which only the application queues' => ['start'],
             'answer, which is reserved' => ['answer'],
             'signal, which is reserved' => ['signal'],
             'announce' => ['announce'],
@@ -76,19 +77,19 @@ class VerbTest extends RequestTestCase
         return self::onEveryBackend([
             'an unknown verb' => ['retire'],
             'an empty verb' => [''],
-            'start in upper case' => ['START'],
-            'start with a capital' => ['Start'],
-            'start followed by a space' => ['start '],
-            'start followed by a line feed' => ["start\n"],
-            'start followed by a NUL' => ["start\u{0}"],
-            'two verbs' => ['start,wake'],
+            'wake in upper case' => ['WAKE'],
+            'wake with a capital' => ['Wake'],
+            'wake followed by a space' => ['wake '],
+            'wake followed by a line feed' => ["wake\n"],
+            'wake followed by a NUL' => ["wake\u{0}"],
+            'two verbs' => ['wake,abandon'],
             'the name of a field' => ['runId'],
             'a number' => [1],
             'zero' => [0],
             'true' => [true],
             'null' => [null],
-            'a list that holds a verb' => [['start']],
-            'an object' => [['start' => true]],
+            'a list that holds a verb' => [['wake']],
+            'an object' => [['wake' => true]],
         ]);
     }
 
@@ -106,8 +107,8 @@ class VerbTest extends RequestTestCase
             'signal' => 'payment.received',
             'payload' => ['amount' => 120],
             'event' => json_encode(['amount' => 120], JSON_THROW_ON_ERROR),
-            'body' => ['invocationId' => 'inv_start', 'verb' => 'start'],
+            'body' => ['invocationId' => 'inv_wake_1', 'verb' => 'wake'],
             'expiresAt' => time() + 900,
-        ] + $this->start();
+        ] + $this->wake(attempt: 1);
     }
 }

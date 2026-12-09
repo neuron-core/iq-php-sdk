@@ -131,7 +131,7 @@ class FakePlatform implements HttpClientInterface
     {
         $body = json_encode($message + ['protocol' => Protocol::VERSION], JSON_THROW_ON_ERROR);
         $timestamp ??= time();
-        // The invocation ID of a start or a wake is its webhook-id; a question and an abandon carry none.
+        // The invocation ID of a wake is its webhook-id; a question and an abandon carry none.
         $id = is_string($message['invocationId'] ?? null) ? $message['invocationId'] : UniqueIdGenerator::generateId('msg_');
 
         return $iq->handle('POST', [

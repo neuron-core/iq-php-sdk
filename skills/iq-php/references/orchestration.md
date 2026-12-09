@@ -1,6 +1,6 @@
 # Orchestration: Durable Runs on IQ
 
-Stage 3 of the journey in [SKILL.md](../SKILL.md), for developers who ask for it. Read it when a run must survive a crash, a deploy or a wait of days, when the platform should fire timers, retry failed runs or start runs on a schedule, or when runs are started and answered through `$iq->workflow()`. Most applications never need it: tracing (stage 1) and evaluation (stage 2) work the same with orchestration on or off.
+Stage 3 of the journey in [SKILL.md](../SKILL.md), for developers who ask for it. Read it when a run must survive a crash, a deploy or a wait of days, when the platform should fire timers or retry failed runs, or when runs are started and answered through `$iq->workflow()`. The platform never starts a run: the application's own code starts every one. Most applications never need it: tracing (stage 1) and evaluation (stage 2) work the same with orchestration on or off.
 
 It builds on the service of stage 0, in the container or in `bootstrap.php`, and adds the signing key, a store, a queue, an endpoint, a worker and a sync. The workflow itself stays ordinary Neuron code: write it with **neuron-workflow** and **neuron-agent**.
 

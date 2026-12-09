@@ -28,16 +28,15 @@ class DefinitionTest extends RunnerTestCase
     protected const NEWER_RUN_ID = '2-0192f3a8-7c1e-7d3a-9b1c-2f4e6a8c0d12';
 
     #[DataProvider('backends')]
-    public function test_a_platform_start_of_an_unknown_definition_is_reported_aborted_and_returned(string $backend): void
+    public function test_a_start_of_an_unknown_definition_is_reported_then_thrown_with_that_reason(string $backend): void
     {
         $bench = $this->benchOn($backend);
 
-        $report = $bench->iq->invoke($this->start('retired'));
+        $thrown = $this->thrownBy($this->start('retired'));
 
-        self::assertSame(Outcome::Aborted, $report->outcome);
-        self::assertSame(Code::UnknownDefinition->value, $report->code);
-        self::assertNull($report->executedAttempt);
-        self::assertNull($report->claimed);
+        self::assertSame(Code::UnknownDefinition, $thrown->reason);
+        self::assertNull($this->reportsSent()[0]['executedAttempt']);
+        self::assertNull($this->reportsSent()[0]['claimed']);
         self::assertNull($this->ledgerRecord());
         self::assertSame([], $this->announcementsSent(), 'A segment that cannot be built is not announced.');
         self::assertSame(0, $bench->executions->total());
@@ -45,28 +44,15 @@ class DefinitionTest extends RunnerTestCase
     }
 
     #[DataProvider('backends')]
-    public function test_an_application_start_of_an_unknown_definition_is_reported_then_thrown_with_that_reason(string $backend): void
-    {
-        $bench = $this->benchOn($backend);
-
-        $thrown = $this->thrownBy($this->start('retired', self::APPLICATION));
-
-        self::assertSame(Code::UnknownDefinition, $thrown->reason);
-        self::assertNull($this->ledgerRecord());
-        self::assertSame(0, $bench->executions->total());
-        $bench->platform->assertReported(self::WORKFLOW_ID, Outcome::Aborted, Code::UnknownDefinition->value);
-    }
-
-    #[DataProvider('backends')]
     public function test_the_recorded_report_of_an_unknown_definition_has_no_snapshot_and_no_observe_follows_it(string $backend): void
     {
-        $bench = $this->benchOn($backend);
+        $this->benchOn($backend);
 
-        $report = $bench->iq->invoke($this->start('retired'));
+        $this->thrownBy($this->start('retired'));
 
         // No registered version can build a workflow to read the store with: the platform asks by itself.
-        self::assertFalse($report->snapshotRead);
-        self::assertNull($report->run);
+        self::assertFalse($this->reportsSent()[0]['snapshotRead']);
+        self::assertNull($this->reportsSent()[0]['run']);
         self::assertSame([], $this->queue->dispatched());
     }
 
@@ -76,7 +62,7 @@ class DefinitionTest extends RunnerTestCase
         $bench = $this->benchOn($backend);
         $bench->platform->failNext();
 
-        $bench->iq->invoke($this->start('retired'));
+        $this->thrownBy($this->start('retired'));
 
         self::assertCount(1, $this->queue->dispatched());
         self::assertSame(Verb::Observe, $this->queue->dispatched()[0]->verb);
@@ -89,7 +75,7 @@ class DefinitionTest extends RunnerTestCase
     {
         $bench = $this->benchOn($backend);
         $bench->platform->failNext();
-        $bench->iq->invoke($this->start('retired'));
+        $this->thrownBy($this->start('retired'));
 
         $delivered = $this->queue->runAll($bench->iq);
 
@@ -105,30 +91,16 @@ class DefinitionTest extends RunnerTestCase
     }
 
     #[DataProvider('backends')]
-    public function test_a_platform_start_of_an_unknown_version_is_reported_aborted_and_returned(string $backend): void
+    public function test_a_start_of_an_unknown_version_is_reported_then_thrown_with_that_reason(string $backend): void
     {
         $bench = $this->benchOn($backend);
 
-        $report = $bench->iq->invoke($this->start('greeting', fields: ['runId' => self::NEWER_RUN_ID]));
-
-        self::assertSame(Outcome::Aborted, $report->outcome);
-        self::assertSame(Code::UnknownVersion->value, $report->code);
-        self::assertNull($report->executedAttempt);
-        self::assertNull($report->claimed);
-        self::assertNull($this->ledgerRecord());
-        self::assertSame([], $this->announcementsSent(), 'A segment that cannot be built is not announced.');
-        self::assertSame(0, $bench->executions->total());
-        $bench->platform->assertReported(self::WORKFLOW_ID, Outcome::Aborted, Code::UnknownVersion->value);
-    }
-
-    #[DataProvider('backends')]
-    public function test_an_application_start_of_an_unknown_version_is_reported_then_thrown_with_that_reason(string $backend): void
-    {
-        $bench = $this->benchOn($backend);
-
-        $thrown = $this->thrownBy($this->start('greeting', self::APPLICATION, ['runId' => self::NEWER_RUN_ID]));
+        $thrown = $this->thrownBy($this->start('greeting', ['runId' => self::NEWER_RUN_ID]));
 
         self::assertSame(Code::UnknownVersion, $thrown->reason);
+        self::assertNull($this->reportsSent()[0]['executedAttempt']);
+        self::assertNull($this->reportsSent()[0]['claimed']);
+        self::assertSame([], $this->announcementsSent(), 'A segment that cannot be built is not announced.');
         self::assertNull($this->ledgerRecord());
         self::assertSame(0, $bench->executions->total());
         $bench->platform->assertReported(self::WORKFLOW_ID, Outcome::Aborted, Code::UnknownVersion->value);
@@ -152,55 +124,47 @@ class DefinitionTest extends RunnerTestCase
     }
 
     #[DataProvider('backends')]
-    public function test_a_platform_start_whose_factory_throws_is_aborted_as_not_executed_with_the_exception_class(string $backend): void
+    public function test_a_start_whose_factory_throws_is_reported_then_thrown_as_not_executed(string $backend): void
     {
         $bench = $this->benchOn($backend);
         $bench->iq->register('unbuildable', $this->failingFactory());
 
-        $report = $bench->iq->invoke($this->start('unbuildable'));
+        $thrown = $this->thrownBy($this->start('unbuildable'));
 
-        self::assertSame(Outcome::Aborted, $report->outcome);
-        self::assertSame(Code::NotExecuted->value, $report->code);
-        self::assertSame(FactoryFailed::class, $report->errorClass);
-        self::assertNull($report->executedAttempt);
+        self::assertSame(Code::NotExecuted, $thrown->reason);
+        self::assertSame(FactoryFailed::class, $this->reportsSent()[0]['errorClass']);
+        self::assertNull($this->reportsSent()[0]['executedAttempt']);
         self::assertSame([], $this->announcementsSent(), 'A segment that cannot be built is not announced.');
         $bench->platform->assertReported(self::WORKFLOW_ID, Outcome::Aborted, Code::NotExecuted->value);
     }
 
     #[DataProvider('backends')]
-    public function test_the_report_of_a_platform_start_whose_factory_throws_holds_what_the_factory_threw(string $backend): void
+    public function test_the_report_of_a_wake_whose_factory_throws_holds_what_the_factory_threw(string $backend): void
     {
         $bench = $this->benchOn($backend);
-        $bench->iq->register('unbuildable', $this->failingFactory());
+        $this->registerOrder($bench->iq, $bench);
+        $started = $bench->iq->invoke($this->start('order'));
+        $bench->iq->register('order', $this->failingFactory());
 
-        $report = $bench->iq->invoke($this->start('unbuildable'));
+        $report = $bench->iq->invoke($this->wake('order', $started));
 
+        self::assertSame([Outcome::Aborted, Code::NotExecuted->value], [$report->outcome, $report->code]);
         self::assertInstanceOf(FactoryFailed::class, $report->exception);
         self::assertSame('The container could not build the workflow.', $report->exception->getMessage());
-        self::assertArrayNotHasKey('exception', $this->reportsSent()[0]);
+        self::assertArrayNotHasKey('exception', $this->reportsSent()[1]);
     }
 
     #[DataProvider('backends')]
     public function test_the_report_of_an_abort_that_nothing_threw_holds_no_exception(string $backend): void
     {
         $bench = $this->benchOn($backend);
+        $this->registerOrder($bench->iq, $bench);
+        $started = $bench->iq->invoke($this->start('order'));
 
-        $report = $bench->iq->invoke($this->start('unregistered'));
+        $report = $bench->iq->invoke($this->wake('unregistered', $started));
 
         self::assertSame([Outcome::Aborted, Code::UnknownDefinition->value], [$report->outcome, $report->code]);
         self::assertNull($report->exception);
-    }
-
-    #[DataProvider('backends')]
-    public function test_an_application_start_whose_factory_throws_is_reported_then_thrown_as_not_executed(string $backend): void
-    {
-        $bench = $this->benchOn($backend);
-        $bench->iq->register('unbuildable', $this->failingFactory());
-
-        $thrown = $this->thrownBy($this->start('unbuildable', self::APPLICATION));
-
-        self::assertSame(Code::NotExecuted, $thrown->reason);
-        $bench->platform->assertReported(self::WORKFLOW_ID, Outcome::Aborted, Code::NotExecuted->value);
     }
 
     #[DataProvider('backends')]
@@ -209,7 +173,7 @@ class DefinitionTest extends RunnerTestCase
         $bench = $this->benchOn($backend);
         $bench->iq->register('unbuildable', $this->failingFactory());
 
-        $thrown = $this->thrownBy($this->start('unbuildable', self::APPLICATION));
+        $thrown = $this->thrownBy($this->start('unbuildable'));
 
         self::assertInstanceOf(FactoryFailed::class, $thrown->getPrevious());
         self::assertSame('The container could not build the workflow.', $thrown->getPrevious()->getMessage());
@@ -221,7 +185,7 @@ class DefinitionTest extends RunnerTestCase
         $bench = $this->benchOn($backend);
         $bench->iq->register('unbuildable', $this->failingFactory());
 
-        $thrown = $this->thrownBy($this->start('unbuildable', self::APPLICATION));
+        $thrown = $this->thrownBy($this->start('unbuildable'));
 
         self::assertStringContainsString("'unbuildable'", $thrown->getMessage());
         self::assertStringContainsString("'" . self::WORKFLOW_ID . "'", $thrown->getMessage());
@@ -234,9 +198,9 @@ class DefinitionTest extends RunnerTestCase
         $bench = $this->benchOn($backend);
         $bench->iq->register('unbuildable', $this->failingFactory());
 
-        $report = $bench->iq->invoke($this->start('unbuildable'));
+        $this->thrownBy($this->start('unbuildable'));
 
-        self::assertNull($report->claimed);
+        self::assertNull($this->reportsSent()[0]['claimed']);
         self::assertNull($this->ledgerRecord());
     }
 

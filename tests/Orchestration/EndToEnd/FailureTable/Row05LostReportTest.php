@@ -48,9 +48,9 @@ class Row05LostReportTest extends FailureTableTestCase
         $this->platform->configure(['reportsLost' => 1]);
         // No worker on the notices yet: the observe of the lost report waits in the queue.
         $this->shop->startWorker(SpoolDispatcher::SEGMENTS, self::SHIPS_MUCH_LATER);
-        $runId = $this->fire(self::ORDER);
+        $runId = $this->checkout(self::ORDER);
         $this->await('the observe of the lost report waits in the queue', fn (): bool => $this->shop->queue()->waiting(SpoolDispatcher::NOTICES) !== []);
-        self::assertNull($this->platform->run($runId)['run'], 'The platform holds no snapshot of the run yet.');
+        self::assertNull($this->platform->find($runId)['run'] ?? null, 'The platform holds no snapshot of the run yet.');
 
         // Meanwhile the order is paid: the run has moved on when the observe is posted.
         $this->theOrderIsPaid(self::ORDER, $runId);

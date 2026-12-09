@@ -4,11 +4,7 @@ declare(strict_types=1);
 
 namespace NeuronCore\IQ\Tests\Support\ExampleApp;
 
-use NeuronAI\Workflow\Events\Event;
 use NeuronAI\Workflow\Workflow;
-
-use function strlen;
-use function substr;
 
 /**
  * The workflow of example (a) of section 5 of the design: ordinary Neuron
@@ -38,14 +34,6 @@ class OrderWorkflow extends Workflow
     public static function workflowIdOf(string $orderId): string
     {
         return self::WORKFLOW_ID_PREFIX . $orderId;
-    }
-
-    /**
-     * The platform starts an order with no input: the workflow loads it from its workflow ID.
-     */
-    protected function startEvent(): Event
-    {
-        return new OrderPlaced(substr((string) $this->getWorkflowId(), strlen(self::WORKFLOW_ID_PREFIX)), Confidential::START_EVENT);
     }
 
     protected function nodes(): array

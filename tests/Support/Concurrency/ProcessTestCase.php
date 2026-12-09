@@ -49,7 +49,7 @@ abstract class ProcessTestCase extends TestCase
     }
 
     /**
-     * A start as it waits in the queue: one the endpoint queued for the platform, or one the application dispatched.
+     * A start the application dispatched, as it waits in the queue.
      *
      * @param string|null $event the start event the application dispatched it with, PHP-serialized and base64-encoded
      */
@@ -57,13 +57,12 @@ abstract class ProcessTestCase extends TestCase
         string $definition,
         string $runId = self::RUN_ID,
         string $workflowId = self::WORKFLOW_ID,
-        string $origin = Origin::PLATFORM,
         ?string $event = null,
     ): Invocation {
         return Invocation::fromArray([
             'invocationId' => 'inv_start_' . $runId,
             'verb' => Verb::Start->value,
-            'origin' => $origin,
+            'origin' => Origin::APPLICATION,
             'definition' => $definition,
             'workflowId' => $workflowId,
             'runId' => $runId,

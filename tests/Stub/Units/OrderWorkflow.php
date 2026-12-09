@@ -9,7 +9,8 @@ use NeuronAI\Workflow\Workflow;
 
 /**
  * Starts with an event of its own class, which its startEvent() hook builds
- * from the workflow ID, as a workflow the platform starts must.
+ * from the workflow ID when the start carries none, as an invocation built by
+ * hand may.
  */
 class OrderWorkflow extends Workflow
 {

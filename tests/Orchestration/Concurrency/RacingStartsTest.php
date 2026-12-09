@@ -10,7 +10,6 @@ use NeuronAI\Workflow\WorkflowStatus;
 use NeuronCore\IQ\Code;
 use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\Orchestration\Outcome;
-use NeuronCore\IQ\Orchestration\Runtime\Origin;
 use NeuronCore\IQ\Tests\Stub\AwaitPaymentNode;
 use NeuronCore\IQ\Tests\Stub\CompleteNode;
 use NeuronCore\IQ\Tests\Stub\Concurrency\PrepareNode;
@@ -34,7 +33,7 @@ class RacingStartsTest extends ProcessTestCase
 
     protected const ROUNDS = 3;
 
-    public function test_of_many_copies_of_a_platform_start_delivered_at_once_one_executes_and_the_others_are_rejected_as_already_claimed(): void
+    public function test_of_many_copies_of_a_start_delivered_at_once_one_executes_and_the_others_are_rejected_as_already_claimed(): void
     {
         // Every round is a new run of the same workflow ID, so the copies also race on a ledger record that exists.
         foreach (range(1, self::ROUNDS) as $round) {
@@ -50,13 +49,12 @@ class RacingStartsTest extends ProcessTestCase
         }
     }
 
-    public function test_of_many_copies_of_a_dispatched_start_delivered_at_once_one_executes_and_the_others_are_rejected_as_already_claimed(): void
+    public function test_of_many_copies_of_a_start_that_carries_its_event_delivered_at_once_one_executes_and_the_others_are_rejected_as_already_claimed(): void
     {
         foreach (range(1, self::ROUNDS) as $round) {
             $start = $this->start(
                 ProcessBench::COMPLETING,
                 "1-round-{$round}",
-                origin: Origin::APPLICATION,
                 event: base64_encode(serialize(new StartEvent())),
             );
 

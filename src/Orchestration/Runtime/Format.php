@@ -22,7 +22,7 @@ final class Format
     /** Neuron's own rule. */
     protected const RUN_ID = '/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/D';
 
-    /** A run ID minted by the SDK or the platform carries its version at the front. */
+    /** A run ID minted by the SDK carries its version at the front. */
     protected const MINTED_RUN_ID = '/^([1-9][0-9]{0,5})-[A-Za-z0-9][A-Za-z0-9_-]{0,119}$/D';
 
     protected const INVOCATION_ID = '/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/D';
@@ -40,11 +40,6 @@ final class Format
     public static function isRunId(mixed $value): bool
     {
         return self::matches(self::RUN_ID, $value);
-    }
-
-    public static function isMintedRunId(mixed $value): bool
-    {
-        return self::matches(self::MINTED_RUN_ID, $value);
     }
 
     public static function isInvocationId(mixed $value): bool

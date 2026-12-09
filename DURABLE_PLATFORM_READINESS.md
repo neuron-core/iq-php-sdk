@@ -1,5 +1,7 @@
 # Durable Platform Readiness
 
+> **Status 2026-12-09:** historical. The platform no longer starts runs: every run starts in the application's own code, and the platform only wakes, inspects and abandons them. Where this document describes starts, triggers or inputs that the platform sends, [PLATFORM_PROTOCOL.md](PLATFORM_PROTOCOL.md) and [SDK_DESIGN.md](SDK_DESIGN.md) describe the protocol as it is now.
+
 Can the Neuron AI Workflow engine be driven by an external orchestration platform ("IQ"), the way Temporal, Restate and Inngest drive their frameworks? This document maps what Neuron already provides, what is missing, and what the architecture gains and costs.
 
 - **Analysed:** `neuron-core/neuron-ai` 4.1.2 as installed in `vendor/`. Its `src/Workflow` is identical to the local `../neuron-ai` checkout (branch `4.x`, commit `a533d8e2`).

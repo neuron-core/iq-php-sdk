@@ -21,12 +21,12 @@ class SigningKeyTest extends RequestTestCase
     protected const KEY_BYTES = 'bmV1cm9uLWNsb3VkLXByb3RvY29sLTEtdmVjdG9ycyEh';
 
     #[DataProvider('keysThatAreNoKey')]
-    public function test_an_endpoint_that_holds_no_usable_key_answers_401_to_a_start_the_platform_signed(string $backend, ?string $signingKey): void
+    public function test_an_endpoint_that_holds_no_usable_key_answers_401_to_a_wake_the_platform_signed(string $backend, ?string $signingKey): void
     {
         $this->shop($backend);
         $this->iq = $this->deploymentHolding($signingKey);
 
-        $answer = $this->deliver($this->start());
+        $answer = $this->deliver($this->wake(1));
 
         self::assertSame(self::INVALID_SIGNATURE, self::statusAndBody($answer));
         $this->assertNothingWasDone();
@@ -44,17 +44,17 @@ class SigningKeyTest extends RequestTestCase
     }
 
     #[DataProvider('whatAKeyThatIsNoKeyCouldBeReadAs')]
-    public function test_a_start_signed_with_what_an_unusable_key_holds_is_answered_401_and_does_nothing(string $backend, ?string $signingKey, string $bytes): void
+    public function test_a_wake_signed_with_what_an_unusable_key_holds_is_answered_401_and_does_nothing(string $backend, ?string $signingKey, string $bytes): void
     {
         $this->shop($backend);
         $this->iq = $this->deploymentHolding($signingKey);
-        $body = self::encode($this->start());
+        $body = self::encode($this->wake(1));
         $timestamp = (string) time();
 
         $answer = $this->post($body, [
-            'webhook-id' => 'inv_start',
+            'webhook-id' => 'inv_wake_1',
             'webhook-timestamp' => $timestamp,
-            'webhook-signature' => self::signature($bytes, 'inv_start', $timestamp, $body),
+            'webhook-signature' => self::signature($bytes, 'inv_wake_1', $timestamp, $body),
         ]);
 
         self::assertSame(self::INVALID_SIGNATURE, self::statusAndBody($answer));

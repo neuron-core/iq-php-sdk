@@ -22,8 +22,6 @@ final class Plan
 {
     public const ABANDON = 'abandon';
 
-    public const START = 'start';
-
     public const INSPECT = 'inspect';
 
     public const WAKE = 'wake';
@@ -49,7 +47,7 @@ final class Plan
             return array_values(array_filter([$this->inspect($run)]));
         }
 
-        return array_values(array_filter([$this->abandon($run), $this->start($run), $this->inspect($run), $this->wake($run)]));
+        return array_values(array_filter([$this->abandon($run), $this->inspect($run), $this->wake($run)]));
     }
 
     /**
@@ -80,52 +78,6 @@ final class Plan
         return $run['abandon'] === 'requested'
             ? ['action' => self::ABANDON, 'reason' => 'operator', 'at' => $run['abandon_after'] ?? 0, 'held' => $this->heldAfter($run, $run['abandon_status'])]
             : null;
-    }
-
-    /**
-     * The start the platform issued: sent once, and again only by rule 13, never after its use-by time.
-     *
-     * @param array<string, mixed> $run
-     * @return array{action: string, reason: string, at: int|float, held: string|null}|null
-     */
-    protected function start(array $run): ?array
-    {
-        $start = $this->orders->startOf($run['run_id']);
-        if ($start === null || $start['ended'] !== null) {
-            return null;
-        }
-
-        $at = $start['due_at'] ?? $this->startSentAgainAt($run, $start);
-        // Its use-by time is fixed when it is first sent (rule 1): a start that never left has none yet.
-        if ($at === null || ($start['expires_at'] !== null && $at >= $start['expires_at'])) {
-            return null;
-        }
-
-        return ['action' => self::START, 'reason' => $start['sends'] === 0 ? 'trigger' : 'resend', 'at' => $at, 'held' => $this->strandedOn($run)];
-    }
-
-    /**
-     * Rule 13: an aborted report whose "claimed" is not true, or an observed report or an inspect answer that
-     * shows the start unclaimed and no run under its run ID.
-     *
-     * @param array<string, mixed> $run
-     * @param array<string, mixed> $start accepted with a 202
-     */
-    protected function startSentAgainAt(array $run, array $start): int|float|null
-    {
-        if ($start['accepted_at'] === null || $run['seen_at'] !== null) {
-            return null;
-        }
-
-        $report = $this->segments->find($start['invocation_id']);
-        $wasAborted = $report !== null && $report['outcome'] === 'aborted' && $report['claimed'] !== 1;
-
-        $shownUnclaimed = array_filter([
-            $wasAborted && $report['settled_at'] >= $start['accepted_at'] ? $report['settled_at'] : null,
-            $run['unclaimed_at'] >= $start['accepted_at'] ? $run['unclaimed_at'] : null,
-        ]);
-
-        return $shownUnclaimed === [] ? null : min($shownUnclaimed) + $this->settings->backOff($start['sends']);
     }
 
     /**
@@ -180,9 +132,7 @@ final class Plan
             'segment_silence' => $this->segmentSilenceEnds($run),
             'never_seen' => $this->neverSeenSince($run),
             'wake_silence' => $this->wakeSilenceEnds($run),
-            'unanswered_start' => $this->unansweredStartSilenceEnds($run),
             'lease_passed' => $this->leasePasses($run),
-            'start_silence' => $this->startSilenceEnds($run),
             'periodic_read' => $this->nextPeriodicRead($run),
         ];
     }
@@ -208,18 +158,18 @@ final class Plan
     }
 
     /**
-     * Rule 7: a run the application started, known from its announcement alone. When leaseSeconds have passed
-     * and no snapshot has named it, the platform asks, whatever its reports said.
+     * Section 7.7: a run that no snapshot has named. When it was announced, the platform asks once the lease
+     * of its last announcement has passed, whatever its reports said.
      *
-     * A run known from a report alone has no announcement to count from, and rule 12 cannot be applied to a
-     * start whose use-by time the platform was never told: such a run is asked about once the start silence has
-     * passed since its last report. A start that was rejected as expired before it was announced is the case.
+     * A run known from a report alone has no announcement to count from, and the platform is never told the
+     * use-by time of a start of the application: such a run is asked about once the start silence has passed
+     * since its last report. A start that was rejected as expired before any copy of it was announced is the case.
      *
      * @param array<string, mixed> $run
      */
     protected function neverSeenSince(array $run): int|float|null
     {
-        if ($run['origin'] !== 'application' || $run['seen_at'] !== null) {
+        if ($run['seen_at'] !== null) {
             return null;
         }
 
@@ -243,7 +193,7 @@ final class Plan
     protected function wakeSilenceEnds(array $run): int|float|null
     {
         foreach ($this->orders->of($run['run_id']) as $order) {
-            $waitsToBeHeard = $order['verb'] === Orders::WAKE && $order['ended'] === null && $order['accepted_at'] !== null;
+            $waitsToBeHeard = $order['ended'] === null && $order['accepted_at'] !== null;
             $ends = $order['accepted_at'] + $this->settings->get('wakeSilence');
 
             if ($waitsToBeHeard && !$this->wasHeardOf($order) && ($run['read_at'] ?? 0) < $ends) {
@@ -255,27 +205,6 @@ final class Plan
     }
 
     /**
-     * Rule 13 counts a start whose bounded re-sends ran out as accepted and silent, and rule 12 asks about it
-     * when no copy can be sent any more. While its use-by time still allows one, the simulator asks about it
-     * after the wake silence too, as about a wake nothing was heard of: an answer that shows it unclaimed has
-     * it sent again. A start the endpoint answered 202 is asked about by rule 12 alone.
-     *
-     * @param array<string, mixed> $run
-     */
-    protected function unansweredStartSilenceEnds(array $run): int|float|null
-    {
-        $start = $this->orders->startOf($run['run_id']);
-
-        if ($start === null || $start['accepted_at'] === null || $start['status'] === 202 || $run['seen_at'] !== null) {
-            return null;
-        }
-
-        $ends = $start['accepted_at'] + $this->settings->get('wakeSilence');
-
-        return $ends < $start['expires_at'] && ($run['read_at'] ?? 0) < $ends ? $ends : null;
-    }
-
-    /**
      * Rule 11: a run shown running under a lease is asked about when that lease has passed by the
      * application's clock. Nothing is planned once a snapshot showed the lease passed: the attempt was counted.
      *
@@ -284,20 +213,6 @@ final class Plan
     protected function leasePasses(array $run): int|float|null
     {
         return $run['status'] === 'running' ? $run['lease_check_at'] : null;
-    }
-
-    /**
-     * Rule 12: a start still open at its use-by time plus the start silence, asked about once.
-     *
-     * @param array<string, mixed> $run
-     */
-    protected function startSilenceEnds(array $run): int|float|null
-    {
-        $start = $this->orders->startOf($run['run_id']);
-
-        return $start !== null && $start['expires_at'] !== null && $run['seen_at'] === null && $run['start_asked'] === 0
-            ? $start['expires_at'] + $this->settings->get('startSilence')
-            : null;
     }
 
     /**

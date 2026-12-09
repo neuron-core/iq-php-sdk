@@ -25,30 +25,14 @@ use const JSON_THROW_ON_ERROR;
 class ClaimTest extends RunnerTestCase
 {
     #[DataProvider('backends')]
-    public function test_a_platform_start_that_loses_five_conditional_writes_is_aborted_as_unavailable(string $backend): void
-    {
-        $bench = $this->benchOn($backend);
-        $this->rivalsWinTheLedger(5);
-
-        $report = $bench->iq->invoke($this->start('greeting'));
-
-        self::assertSame(Outcome::Aborted, $report->outcome);
-        self::assertSame(Code::Unavailable->value, $report->code);
-        self::assertSame(IQException::class, $report->errorClass);
-        self::assertNull($report->executedAttempt);
-        self::assertSame(0, $bench->executions->total());
-        $bench->platform->assertReported(self::WORKFLOW_ID, Outcome::Aborted, Code::Unavailable->value);
-    }
-
-    #[DataProvider('backends')]
     public function test_a_start_that_loses_five_conditional_writes_writes_nothing(string $backend): void
     {
-        $bench = $this->benchOn($backend);
+        $this->benchOn($backend);
         $this->rivalsWinTheLedger(5);
 
-        $report = $bench->iq->invoke($this->start('greeting'));
+        $this->thrownBy($this->start('greeting'));
 
-        self::assertNull($report->claimed);
+        self::assertNull($this->reportsSent()[0]['claimed']);
         self::assertSame(
             ['1-rival-1', '1-rival-2', '1-rival-3', '1-rival-4', '1-rival-5'],
             array_keys(json_decode((string) $this->ledgerRecord(), true, flags: JSON_THROW_ON_ERROR)),
@@ -61,9 +45,11 @@ class ClaimTest extends RunnerTestCase
         $bench = $this->benchOn($backend);
         $this->rivalsWinTheLedger(5);
 
-        $thrown = $this->thrownBy($this->start('greeting', self::APPLICATION));
+        $thrown = $this->thrownBy($this->start('greeting'));
 
         self::assertSame(Code::Unavailable, $thrown->reason);
+        self::assertSame(IQException::class, $this->reportsSent()[0]['errorClass']);
+        self::assertNull($this->reportsSent()[0]['executedAttempt']);
         self::assertSame(0, $bench->executions->total());
         $bench->platform->assertReported(self::WORKFLOW_ID, Outcome::Aborted, Code::Unavailable->value);
     }
@@ -88,12 +74,13 @@ class ClaimTest extends RunnerTestCase
         $bench = $this->benchOn($backend);
         $this->failStoreOn('get', $this->ledgerPartition());
 
-        $report = $bench->iq->invoke($this->start('greeting'));
+        $thrown = $this->thrownBy($this->start('greeting'));
 
-        self::assertSame(Outcome::Aborted, $report->outcome);
-        self::assertSame(Code::Unavailable->value, $report->code);
-        self::assertSame(StoreUnavailable::class, $report->errorClass);
-        self::assertNull($report->claimed);
+        $report = $this->reportsSent()[0];
+        self::assertSame(Code::Unavailable, $thrown->reason);
+        self::assertSame(Outcome::Aborted->value, $report['outcome']);
+        self::assertSame(StoreUnavailable::class, $report['errorClass']);
+        self::assertNull($report['claimed']);
         self::assertNull($this->ledgerRecord());
         self::assertSame(0, $bench->executions->total());
     }
@@ -120,7 +107,7 @@ class ClaimTest extends RunnerTestCase
     }
 
     #[DataProvider('backends')]
-    public function test_a_platform_start_aborted_after_its_claim_is_not_executed_and_stays_claimed(string $backend): void
+    public function test_a_start_aborted_after_its_claim_is_reported_and_not_thrown(string $backend): void
     {
         $bench = $this->benchOn($backend);
         $this->neuronCannotWriteTheRun();
@@ -129,27 +116,23 @@ class ClaimTest extends RunnerTestCase
 
         self::assertSame(Outcome::Aborted, $report->outcome);
         self::assertSame(Code::NotExecuted->value, $report->code);
-        self::assertSame(StoreUnavailable::class, $report->errorClass);
-        self::assertNull($report->executedAttempt);
-        self::assertTrue($report->claimed);
-        self::assertTrue($this->isClaimed(), 'The claim is never undone.');
-        self::assertNull($report->run);
-        self::assertSame(0, $bench->executions->total());
+        self::assertTrue($report->claimed, 'It cannot run again, so its worker must not queue it again.');
         $bench->platform->assertReported(self::WORKFLOW_ID, Outcome::Aborted, Code::NotExecuted->value);
     }
 
     #[DataProvider('backends')]
-    public function test_an_application_start_aborted_after_its_claim_is_reported_and_not_thrown(string $backend): void
+    public function test_a_start_aborted_after_its_claim_is_not_executed_and_stays_claimed(string $backend): void
     {
         $bench = $this->benchOn($backend);
         $this->neuronCannotWriteTheRun();
 
-        $report = $bench->iq->invoke($this->start('greeting', self::APPLICATION));
+        $report = $bench->iq->invoke($this->start('greeting'));
 
-        self::assertSame(Outcome::Aborted, $report->outcome);
-        self::assertSame(Code::NotExecuted->value, $report->code);
-        self::assertTrue($report->claimed, 'It cannot run again, so its worker must not queue it again.');
-        $bench->platform->assertReported(self::WORKFLOW_ID, Outcome::Aborted, Code::NotExecuted->value);
+        self::assertSame(StoreUnavailable::class, $report->errorClass);
+        self::assertNull($report->executedAttempt);
+        self::assertTrue($this->isClaimed(), 'The claim is never undone.');
+        self::assertNull($report->run);
+        self::assertSame(0, $bench->executions->total());
     }
 
     #[DataProvider('backends')]

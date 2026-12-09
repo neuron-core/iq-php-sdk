@@ -31,7 +31,7 @@ $scripted = ScriptedEndpoint::take((string) getenv('SCRIPTED_ENDPOINT_HOME'), $v
 
 $answer = $scripted ?? match ($verb) {
     'ping' => ['status' => 200, 'body' => ['protocols' => [1]]],
-    'start', 'wake' => ['status' => 202, 'body' => []],
+    'wake' => ['status' => 202, 'body' => []],
     'inspect' => ['status' => 200, 'body' => ['run' => null, 'claimed' => false, 'snapshotRead' => true, 'at' => time()]],
     'abandon' => ['status' => 200, 'body' => ['run' => null, 'claimed' => true, 'snapshotRead' => true, 'at' => time()]],
     default => ['status' => 400, 'body' => ['code' => 'invalid_request']],

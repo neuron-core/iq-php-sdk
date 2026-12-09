@@ -67,7 +67,7 @@ class OvertakenWakeTest extends IQTestCase
         return Invocation::fromArray([
             'invocationId' => 'inv_start',
             'verb' => Verb::Start->value,
-            'origin' => Origin::PLATFORM,
+            'origin' => Origin::APPLICATION,
             'definition' => 'flaky',
             'workflowId' => self::WORKFLOW_ID,
             'runId' => self::RUN_ID,

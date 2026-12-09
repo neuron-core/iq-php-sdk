@@ -26,7 +26,7 @@ use const JSON_THROW_ON_ERROR;
 
 /**
  * An abandon that reaches the endpoint while a queue worker, in a process of
- * its own, takes the start of the same run ID: many rounds on one SQLite
+ * its own, takes the start the application dispatched with the same run ID: many rounds on one SQLite
  * file. Whichever of the two writes the ledger first, a start never runs
  * after its abandon was answered 200 with no run.
  */
@@ -149,13 +149,14 @@ class AbandonRaceTest extends TestCase
         $start = Invocation::fromArray([
             'invocationId' => "inv_start_{$round}",
             'verb' => Verb::Start->value,
-            'origin' => Origin::PLATFORM,
+            'origin' => Origin::APPLICATION,
             'definition' => $definition,
             'workflowId' => $workflowId,
             'runId' => $runId,
             'expiresAt' => time() + 900,
         ]);
-        $abandon = ['verb' => 'abandon', 'definition' => $definition, 'workflowId' => $workflowId, 'runId' => $runId];
+        // The attempt a start executes under, which is what the first snapshot of its run shows.
+        $abandon = ['verb' => 'abandon', 'definition' => $definition, 'workflowId' => $workflowId, 'runId' => $runId, 'attempt' => 1];
         $past = self::PAST_THE_CLAIM[$round % count(self::PAST_THE_CLAIM)];
         $after = $this->claimAfter + $past;
         $executedBefore = $this->bench->executions->total();

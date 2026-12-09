@@ -30,27 +30,26 @@ final class Database
         . 'definition TEXT NOT NULL, version INTEGER NOT NULL, lease_seconds INTEGER NOT NULL, position INTEGER NOT NULL, '
         . 'PRIMARY KEY (definition, version))',
 
-        // One row per run ID: identifiers, the newest snapshot that named the run, the newest that did not, and how
-        // the run ended. "definition" is what the platform names in its messages; "shown_definition" is what the
-        // last snapshot that named the run showed.
+        // One row per run ID of a run the application started: identifiers, the newest snapshot that named the run,
+        // the newest that did not, and how the run ended. "definition" is what the platform names in its messages;
+        // "shown_definition" is what the last snapshot that named the run showed.
         'CREATE TABLE IF NOT EXISTS runs ('
-        . 'run_id TEXT PRIMARY KEY, workflow_id TEXT NOT NULL, definition TEXT NOT NULL, origin TEXT NOT NULL, '
-        . 'firing TEXT UNIQUE, opened_at INTEGER NOT NULL, '
+        . 'run_id TEXT PRIMARY KEY, workflow_id TEXT NOT NULL, definition TEXT NOT NULL, opened_at INTEGER NOT NULL, '
         . 'shown_definition TEXT, status TEXT, attempt INTEGER, lease_expires_at INTEGER, '
         . 'wait_id INTEGER, wait_type TEXT, wait_event TEXT, wake_at INTEGER, '
-        . 'seen_at INTEGER, absent_at INTEGER, read_at INTEGER, asked_at INTEGER, lease_check_at INTEGER, unclaimed_at INTEGER, '
+        . 'seen_at INTEGER, absent_at INTEGER, read_at INTEGER, asked_at INTEGER, lease_check_at INTEGER, '
         . 'unread_at INTEGER, unread_delay INTEGER, undecided_until INTEGER, '
         . 'ask_after INTEGER, ask_status INTEGER, ask_failures INTEGER NOT NULL DEFAULT 0, '
-        . 'start_asked INTEGER NOT NULL DEFAULT 0, reads INTEGER NOT NULL DEFAULT 0, '
+        . 'reads INTEGER NOT NULL DEFAULT 0, '
         . 'abandon TEXT, abandon_tries INTEGER NOT NULL DEFAULT 0, '
         . 'abandon_after INTEGER, abandon_status INTEGER, abandon_failures INTEGER NOT NULL DEFAULT 0, '
-        . 'closed_as TEXT, closed_at INTEGER, code TEXT)',
+        . 'closed_as TEXT, closed_at INTEGER)',
         'CREATE INDEX IF NOT EXISTS runs_by_workflow ON runs (workflow_id)',
 
-        // The orders the platform itself sent: a start or a wake, with the same invocation ID on every re-send.
+        // The orders the platform itself sent: wakes, with the same invocation ID on every re-send.
         'CREATE TABLE IF NOT EXISTS orders ('
-        . 'invocation_id TEXT PRIMARY KEY, verb TEXT NOT NULL, run_id TEXT NOT NULL, attempt INTEGER, purpose TEXT NOT NULL, '
-        . 'expires_at INTEGER, due_at INTEGER, sends INTEGER NOT NULL DEFAULT 0, uncertain INTEGER NOT NULL DEFAULT 0, '
+        . 'invocation_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, attempt INTEGER NOT NULL, purpose TEXT NOT NULL, '
+        . 'due_at INTEGER, sends INTEGER NOT NULL DEFAULT 0, uncertain INTEGER NOT NULL DEFAULT 0, '
         . 'status INTEGER, accepted_at INTEGER, ended TEXT, '
         . 'UNIQUE (run_id, attempt, purpose))',
 

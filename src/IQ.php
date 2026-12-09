@@ -265,11 +265,11 @@ class IQ
     }
 
     /**
-     * The endpoint: answer one request of the platform. A start and a wake are
-     * handed to the dispatcher; an inspect, an abandon and a ping are answered
-     * here, and so is a sync the platform asks for: with the body sync() would
-     * post, or with a 409 where sync() would throw before it sent anything. It
-     * never throws.
+     * The endpoint: answer one request of the platform. A wake is handed to
+     * the dispatcher; an inspect, an abandon and a ping are answered here, and
+     * so is a sync the platform asks for: with the body sync() would post, or
+     * with a 409 where sync() would throw before it sent anything. It never
+     * throws.
      *
      * @param array<array-key, mixed> $headers name => value, as getallheaders() gives them, or name => list of
      *                                         values, as a framework does; names in any case

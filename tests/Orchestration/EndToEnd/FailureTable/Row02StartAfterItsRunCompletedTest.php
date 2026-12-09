@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace NeuronCore\IQ\Tests\Orchestration\EndToEnd\FailureTable;
 
 use NeuronCore\IQ\Tests\Support\EndToEnd\FailureTableTestCase;
-use NeuronCore\IQ\Tests\Support\EndToEnd\WireLog;
 use NeuronCore\IQ\Tests\Support\ExampleApp\AwaitPaymentNode;
 use NeuronCore\IQ\Tests\Support\ExampleApp\ShipOrderNode;
 use NeuronCore\IQ\Tests\Support\ExampleApp\SpoolDispatcher;
@@ -32,12 +31,11 @@ class Row02StartAfterItsRunCompletedTest extends FailureTableTestCase
         $this->theOrderIsPaid(self::ORDER, $runId);
         $this->awaitClosed($runId, 'completed');
         self::assertNull($this->stored(self::ORDER), 'The records of the run are gone.');
-        [$start] = $this->crossed(WireLog::START, self::ORDER);
         [$queued] = $this->carried(self::ORDER, Verb::Start);
 
-        // One copy through the queue, which delivers its message again, and one through the endpoint.
+        // The queue delivers the message of the start twice more.
         $this->shop->queue()->push(SpoolDispatcher::SEGMENTS, json_encode($queued->toArray(), JSON_THROW_ON_ERROR));
-        self::assertSame(202, $this->deliverAgain($start));
+        $this->shop->queue()->push(SpoolDispatcher::SEGMENTS, json_encode($queued->toArray(), JSON_THROW_ON_ERROR));
         $rejected = $this->await('both copies were reported', fn (): array|false => count($this->reports(self::ORDER, 'rejected')) === 2 ? $this->reports(self::ORDER, 'rejected') : false);
 
         foreach ($rejected as $report) {

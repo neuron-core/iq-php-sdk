@@ -35,8 +35,9 @@ use const PHP_URL_PATH;
 /**
  * Example (a) of section 5 of the design, end to end against the fake
  * platform and the fake queue, with the platform's side played through the
- * endpoint: the platform starts the order, the payment webhook delivers its
- * event, and the platform wakes the timer and retries the segment that failed.
+ * endpoint: the checkout dispatches the start of the order, the payment
+ * webhook delivers its event, and the platform wakes the timer and retries
+ * the segment that failed.
  */
 class PlainPhpExampleTest extends EndpointTestCase
 {
@@ -52,13 +53,13 @@ class PlainPhpExampleTest extends EndpointTestCase
     }
 
     #[DataProvider('backends')]
-    public function test_an_order_the_platform_starts_runs_to_its_end_through_the_endpoint_and_the_workers(string $backend): void
+    public function test_an_order_runs_to_its_end_through_the_endpoint_and_the_workers(string $backend): void
     {
         $this->shop($backend, shippingFailures: 1);
 
         $statuses = $this->playTheOrder();
 
-        self::assertSame([202, 202, 202], $statuses, 'The start, the wake of the timer and the wake that retries were queued.');
+        self::assertSame([202, 202], $statuses, 'The wake of the timer and the wake that retries were queued.');
         self::assertSame(['start: suspended', 'signal: suspended', 'wake: failed', 'wake: completed'], $this->outcomesReported());
         self::assertSame(['placed:order:123', 'shipped:order:123'], $this->transcript->lines());
         self::assertNull(self::fieldsOf($this->deliver($this->inspect()))['run'], 'The run completed: nothing holds the workflow ID.');
@@ -71,7 +72,7 @@ class PlainPhpExampleTest extends EndpointTestCase
 
         $this->playTheOrder();
 
-        self::assertSame(['platform', 'application', 'platform', 'platform'], array_column($this->reports(), 'origin'));
+        self::assertSame(['application', 'application', 'platform', 'platform'], array_column($this->reports(), 'origin'));
         self::assertSame(['start', 'signal', 'wake', 'wake'], array_column($this->announcements(), 'verb'));
     }
 
@@ -80,7 +81,7 @@ class PlainPhpExampleTest extends EndpointTestCase
     {
         $bench = $this->shop($backend);
 
-        $this->deliver($this->start());
+        $this->queueStart();
         $afterTheStart = $bench->executions->total();
         $this->work();
         $this->paymentWebhook();
@@ -97,7 +98,7 @@ class PlainPhpExampleTest extends EndpointTestCase
     {
         $this->shop($backend);
 
-        $this->deliver($this->start());
+        $this->queueStart();
         $queued = self::fieldsOf($this->deliver($this->inspect(self::RUN_ID)));
         $this->work();
         $waiting = self::fieldsOf($this->deliver($this->inspect(self::RUN_ID)));
@@ -115,12 +116,12 @@ class PlainPhpExampleTest extends EndpointTestCase
     }
 
     #[DataProvider('backends')]
-    public function test_a_start_the_platform_sends_twice_runs_the_order_once(string $backend): void
+    public function test_a_start_the_queue_delivers_twice_runs_the_order_once(string $backend): void
     {
         $bench = $this->shop($backend);
 
-        $this->deliver($this->start());
-        $this->deliver($this->start());
+        $this->queueStart();
+        $this->queueStart();
         [$first, $second] = $this->work();
 
         self::assertInstanceOf(Report::class, $first);
@@ -131,16 +132,15 @@ class PlainPhpExampleTest extends EndpointTestCase
     }
 
     #[DataProvider('backends')]
-    public function test_a_start_replayed_after_the_order_ended_does_not_run_it_again(string $backend): void
+    public function test_a_copy_of_the_start_delivered_after_the_order_ended_does_not_run_it_again(string $backend): void
     {
         $bench = $this->shop($backend);
         $this->playTheOrder();
         $executed = $bench->executions->total();
 
-        $answer = $this->deliver($this->start());
+        $this->queueStart();
         [$late] = $this->work();
 
-        self::assertSame(202, $answer->statusCode);
         self::assertInstanceOf(Report::class, $late);
         self::assertSame([Outcome::Rejected, Code::AlreadyClaimed->value], [$late->outcome, $late->code]);
         self::assertSame($executed, $bench->executions->total());
@@ -221,14 +221,15 @@ class PlainPhpExampleTest extends EndpointTestCase
     }
 
     /**
-     * The whole order: the platform starts it, the payment arrives, the platform wakes the timer and, when
-     * the node after it failed, wakes the run again.
+     * The whole order: the checkout dispatches its start, the payment arrives, the platform wakes the timer
+     * and, when the node after it failed, wakes the run again.
      *
-     * @return int[] the status the endpoint answered each order of the platform with
+     * @return int[] the status the endpoint answered each wake of the platform with
      */
     protected function playTheOrder(): array
     {
-        $statuses = [$this->deliver($this->start())->statusCode];
+        $statuses = [];
+        $this->queueStart();
         $this->work();
         $this->paymentWebhook();
         $this->work();
@@ -242,11 +243,11 @@ class PlainPhpExampleTest extends EndpointTestCase
     }
 
     /**
-     * The order was started by the platform and paid: it waits for its timer, which is due.
+     * The order was started by the checkout and paid: it waits for its timer, which is due.
      */
     protected function orderSleepingUntilItShips(): void
     {
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->work();
         $this->paymentWebhook();
         $this->work();

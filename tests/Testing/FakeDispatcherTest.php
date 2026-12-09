@@ -175,7 +175,7 @@ class FakeDispatcherTest extends IQTestCase
     public function test_a_start_of_the_application_that_was_aborted_stays_queued_and_runs_once_its_cause_is_gone(): void
     {
         $this->register('greeting', version: 2);
-        $this->bench->dispatcher->dispatch(Queued::start('greeting', Origin::APPLICATION, runId: '1-0192f3a8'));
+        $this->bench->dispatcher->dispatch(Queued::start('greeting', runId: '1-0192f3a8'));
         $aborted = $this->bench->dispatcher->runAll($this->bench->iq);
         $this->register('greeting', version: 1);
 

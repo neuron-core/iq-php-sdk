@@ -55,22 +55,11 @@ class InspectClaimedTest extends QuestionsTestCase
     public function test_claimed_is_false_while_the_start_still_waits_in_the_queue(string $backend): void
     {
         $this->ordersOn($backend);
-        $this->deliver($this->start());
+        $this->queueStart();
 
         $answer = $this->deliver($this->inspect(self::RUN_ID));
 
         self::assertSame(['run' => null, 'claimed' => false, 'snapshotRead' => true], self::saidBy($answer));
-    }
-
-    #[DataProvider('backends')]
-    public function test_claimed_is_true_for_the_holder_whose_start_the_platform_sent_through_the_queue(string $backend): void
-    {
-        $this->benchOn($backend);
-
-        $answer = $this->whileHeldBy(Holder::WaitingForAnEvent, fn (): HttpResponse => $this->deliver($this->inspect(self::RUN_ID)));
-
-        $shown = self::fieldsOf($answer);
-        self::assertSame([self::RUN_ID, true], [$shown['run']['runId'], $shown['claimed']]);
     }
 
     #[DataProvider('backends')]
@@ -145,7 +134,7 @@ class InspectClaimedTest extends QuestionsTestCase
         $executions = $this->benchOn($backend)->executions;
         $this->afterTheFirstSegmentOf(static fn (): Workflow => new CompletingWorkflow($executions));
         $this->bench->iq->register(self::DEFINITION, static fn (): Workflow => new WaitingWorkflow($executions));
-        $this->deliver($this->start(['invocationId' => 'inv_second', 'runId' => self::OTHER_RUN_ID]));
+        $this->queueStart(self::OTHER_RUN_ID, 'inv_second');
         $this->work();
 
         $answer = $this->deliver($this->inspect(self::RUN_ID));

@@ -117,8 +117,7 @@ final class Redelivery
     protected function messageUnderTest(): array
     {
         return match ($this->kind) {
-            Kind::PlatformStart => $this->platformStart('inv_start'),
-            Kind::DispatchedStart => $this->dispatchedStart(),
+            Kind::DispatchedStart => $this->dispatchedStart('inv_start'),
             Kind::Answer => $this->answer($this->stoppedRun()),
             Kind::Signal => $this->signal($this->stoppedRun()),
             default => $this->wake($this->stoppedRun()),
@@ -126,26 +125,13 @@ final class Redelivery
     }
 
     /**
-     * A start as the endpoint queues it for the platform.
-     *
-     * @return array<string, mixed>
-     */
-    protected function platformStart(string $invocationId): array
-    {
-        return $this->envelope($invocationId, Verb::Start, 'platform', [
-            'runId' => self::RUN_ID,
-            'expiresAt' => time() + 900,
-        ]);
-    }
-
-    /**
      * A start as start()->dispatch() queues it: with its event, and a use-by time one hour ahead.
      *
      * @return array<string, mixed>
      */
-    protected function dispatchedStart(): array
+    protected function dispatchedStart(string $invocationId): array
     {
-        return $this->envelope('inv_start', Verb::Start, 'application', [
+        return $this->envelope($invocationId, Verb::Start, 'application', [
             'runId' => self::RUN_ID,
             'expiresAt' => time() + 3600,
             'event' => base64_encode(serialize(new StartEvent())),
@@ -213,12 +199,12 @@ final class Redelivery
     }
 
     /**
-     * The run a continuation is issued for: the platform started it, and it
-     * stopped where its first node stops it.
+     * The run a continuation is issued for: the application started it, and
+     * it stopped where its first node stops it.
      */
     protected function stoppedRun(): WorkflowRunSnapshot
     {
-        $start = Invocation::fromArray($this->platformStart('inv_setup'));
+        $start = Invocation::fromArray($this->dispatchedStart('inv_setup'));
 
         if ($this->kind === Kind::WakeOfDeadRun) {
             $this->startOnWorkerCutOffFromItsStore($start);

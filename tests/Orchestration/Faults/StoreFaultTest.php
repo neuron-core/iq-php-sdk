@@ -225,24 +225,23 @@ class StoreFaultTest extends TestCase
      */
     public static function sweeps(): iterable
     {
-        // The definition, who issues its start, and how many orders of the run are delivered before the one under test.
+        // The definition, and how many orders of the run are delivered before the one under test.
         $orders = [
-            'a platform start that suspends' => ['order', Origin::PLATFORM, 0],
-            'a platform start that waits for an event' => ['payment', Origin::PLATFORM, 0],
-            'a platform start that completes' => ['greeting', Origin::PLATFORM, 0],
-            'a platform start whose node throws' => ['flaky', Origin::PLATFORM, 0],
-            'a wake that suspends again' => ['order', Origin::PLATFORM, 1],
-            'a wake that completes the run' => ['order', Origin::PLATFORM, 2],
-            'a wake that retries a failed run' => ['flaky', Origin::PLATFORM, 1],
-            'an application start that suspends' => ['order', Origin::APPLICATION, 0],
-            'a signal of the application that continues a run' => ['payment', Origin::PLATFORM, 1],
+            'a start that suspends' => ['order', 0],
+            'a start that waits for an event' => ['payment', 0],
+            'a start that completes' => ['greeting', 0],
+            'a start whose node throws' => ['flaky', 0],
+            'a wake that suspends again' => ['order', 1],
+            'a wake that completes the run' => ['order', 2],
+            'a wake that retries a failed run' => ['flaky', 1],
+            'a signal of the application that continues a run' => ['payment', 1],
         ];
 
         foreach (TestBench::backends() as $store => [$backend]) {
             foreach (FaultMode::cases() as $mode) {
-                foreach ($orders as $order => [$definition, $origin, $ordersBefore]) {
+                foreach ($orders as $order => [$definition, $ordersBefore]) {
                     yield "{$store}: {$mode->value} of {$order}" => [
-                        static fn (): FaultSweep => FaultSweep::play($backend, $mode, $definition, $origin, $ordersBefore),
+                        static fn (): FaultSweep => FaultSweep::play($backend, $mode, $definition, $ordersBefore),
                     ];
                 }
             }

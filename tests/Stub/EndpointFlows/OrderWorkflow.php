@@ -4,18 +4,16 @@ declare(strict_types=1);
 
 namespace NeuronCore\IQ\Tests\Stub\EndpointFlows;
 
-use NeuronAI\Workflow\Events\Event;
 use NeuronAI\Workflow\Workflow;
 use NeuronCore\IQ\Tests\Support\Concurrency\Gate;
-use NeuronCore\IQ\Tests\Support\EndpointFlows\Secrets;
 use NeuronCore\IQ\Tests\Support\ExecutionLog;
 use NeuronCore\IQ\Tests\Support\Flows\Transcript;
 
 /**
- * The workflow of the plain PHP example as the platform starts it: with no
- * input, so it builds its start event from its workflow ID. Its first node
- * waits for the event "payment.received" and its second for a timer; the node
- * after the timer can fail, and stays inside its body until the gate opens.
+ * The workflow of the plain PHP example, started by the checkout with the
+ * event OrderPlaced. Its first node waits for the event "payment.received"
+ * and its second for a timer; the node after the timer can fail, and stays
+ * inside its body until the gate opens.
  */
 class OrderWorkflow extends Workflow
 {
@@ -33,11 +31,6 @@ class OrderWorkflow extends Workflow
         protected int $shippingFailures,
     ) {
         parent::__construct();
-    }
-
-    protected function startEvent(): Event
-    {
-        return new OrderPlaced((string) $this->getWorkflowId(), Secrets::START_EVENT);
     }
 
     protected function nodes(): array

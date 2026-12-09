@@ -30,8 +30,6 @@ class FakePlatformWakeTest extends EndpointTestCase
 
     protected const NIGHTLY_WORKFLOW_ID = 'reconciliation:2026-10-07';
 
-    protected const NIGHTLY_RUN_ID = '1-01JB2M8Q3W';
-
     #[DataProvider('backends')]
     public function test_wake_is_fenced_with_the_run_id_and_the_attempt_of_the_last_report(string $backend): void
     {
@@ -102,9 +100,9 @@ class FakePlatformWakeTest extends EndpointTestCase
     public function test_wake_does_not_fence_from_the_report_of_another_workflow_id(string $backend): void
     {
         $bench = $this->shop($backend);
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->work();
-        $this->deliver($this->start(['invocationId' => 'inv_other', 'workflowId' => 'order:124', 'runId' => '1-another-order']));
+        $bench->iq->workflow(self::DEFINITION, 'order:124')->start()->dispatch();
         $this->work();
         $bench->iq->workflow(self::DEFINITION, 'order:124')->signal(WaitingWorkflow::EVENT)->dispatch();
         $this->work();
@@ -119,26 +117,21 @@ class FakePlatformWakeTest extends EndpointTestCase
     public function test_wake_names_the_definition_of_the_last_report(string $backend): void
     {
         $bench = $this->shop($backend);
-        $this->deliver($this->start());
-        $this->deliver($this->start([
-            'invocationId' => 'inv_nightly',
-            'definition' => self::NIGHTLY,
-            'workflowId' => self::NIGHTLY_WORKFLOW_ID,
-            'runId' => self::NIGHTLY_RUN_ID,
-        ]));
+        $this->queueStart();
+        $nightlyRunId = $bench->iq->workflow(self::NIGHTLY, self::NIGHTLY_WORKFLOW_ID)->start()->dispatch();
         $this->work();
 
         $bench->platform->wake($bench->iq, self::NIGHTLY_WORKFLOW_ID);
 
         $wake = $this->lastDelivered();
-        self::assertSame([self::NIGHTLY, self::NIGHTLY_WORKFLOW_ID, self::NIGHTLY_RUN_ID], [$wake['definition'], $wake['workflowId'], $wake['runId']]);
+        self::assertSame([self::NIGHTLY, self::NIGHTLY_WORKFLOW_ID, $nightlyRunId], [$wake['definition'], $wake['workflowId'], $wake['runId']]);
     }
 
     #[DataProvider('backends')]
     public function test_wake_fences_from_the_last_report_the_platform_recorded_not_from_one_it_lost(string $backend): void
     {
         $bench = $this->shop($backend);
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->work();
         $bench->iq->workflow(self::DEFINITION, self::WORKFLOW_ID)->signal(WaitingWorkflow::EVENT)->dispatch();
         // The announcement and the report of the signal are lost: the run moved on and the platform does not know.
@@ -169,7 +162,7 @@ class FakePlatformWakeTest extends EndpointTestCase
     {
         $this->shop($backend);
         // Queued, and no worker has taken it: the platform has heard nothing.
-        $this->deliver($this->start());
+        $this->queueStart();
 
         $this->expectException(AssertionFailedError::class);
 
@@ -180,7 +173,7 @@ class FakePlatformWakeTest extends EndpointTestCase
     public function test_a_wake_that_failed_the_test_was_not_delivered(string $backend): void
     {
         $bench = $this->shop($backend);
-        $this->deliver($this->start());
+        $this->queueStart();
 
         try {
             $this->platformWakes();
@@ -188,7 +181,7 @@ class FakePlatformWakeTest extends EndpointTestCase
             // What the test of an application would see.
         }
 
-        self::assertCount(1, $bench->platform->delivered());
+        self::assertSame([], $bench->platform->delivered());
     }
 
     protected function shop(string $backend): TestBench
@@ -204,12 +197,12 @@ class FakePlatformWakeTest extends EndpointTestCase
     }
 
     /**
-     * The platform started the order and the application delivered its payment: the last report shows the run
+     * The application started the order and delivered its payment: the last report shows the run
      * suspended on its timer, at attempt 2.
      */
     protected function orderOnItsTimer(): void
     {
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->work();
         $this->bench->iq->workflow(self::DEFINITION, self::WORKFLOW_ID)->signal(WaitingWorkflow::EVENT)->dispatch();
         $this->work();

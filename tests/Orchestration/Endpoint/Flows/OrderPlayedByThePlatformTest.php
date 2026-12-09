@@ -26,9 +26,10 @@ use const SIGKILL;
 
 /**
  * The end of milestone 3: example (a) of section 5 of the design, with a
- * script in the place of IQ. The platform starts an order, wakes
- * its timer when it is due, retries the segment that failed, finds the run
- * a killed worker left behind and has another worker finish it. It sends
+ * script in the place of IQ. The checkout starts an order on the queue of
+ * the application, which delivers the start twice. The platform wakes its
+ * timer when it is due, retries the segment that failed, finds the run a
+ * killed worker left behind and has another worker finish it. It sends
  * every message twice. The endpoint answers in the process of the test, and
  * every message of the queue is executed by a worker process on SQLite.
  */
@@ -37,6 +38,9 @@ class OrderPlayedByThePlatformTest extends TestCase
     use PlaysOneFlow;
 
     protected static PlatformSimulator $platform;
+
+    /** The run ID the checkout got from dispatch(). */
+    protected static string $runId;
 
     /** @var array<string, Move> what the platform did each time it was asked to advance, by the moment */
     protected static array $moves = [];
@@ -76,16 +80,16 @@ class OrderPlayedByThePlatformTest extends TestCase
         );
 
         self::assertSame(
-            ['start: 202', 'start: 202', 'wake: 202', 'wake: 202', 'wake: 202', 'wake: 202', 'inspect: 200', 'inspect: 200', 'wake: 202', 'wake: 202'],
+            ['wake: 202', 'wake: 202', 'wake: 202', 'wake: 202', 'inspect: 200', 'inspect: 200', 'wake: 202', 'wake: 202'],
             $answered,
         );
     }
 
-    public function test_the_start_the_platform_sends_runs_the_order_to_its_first_wait(): void
+    public function test_the_start_the_checkout_dispatches_runs_the_order_to_its_first_wait(): void
     {
         [$started] = self::shop()->platform->reports();
 
-        self::assertSame(['start', 'platform', self::$platform->runId], [$started['verb'], $started['origin'], $started['runId']]);
+        self::assertSame(['start', 'application', self::$runId], [$started['verb'], $started['origin'], $started['runId']]);
         self::assertSame(['suspended', 1, true], [$started['outcome'], $started['executedAttempt'], $started['claimed']]);
         self::assertSame(['wait_for_event', OrderWorkflow::EVENT], [$started['run']['wait']['type'], $started['run']['wait']['eventName']]);
     }
@@ -117,7 +121,7 @@ class OrderPlayedByThePlatformTest extends TestCase
     public function test_the_wake_of_the_timer_is_fenced_with_the_run_and_the_attempt_the_application_reported(): void
     {
         [, , $paid] = self::shop()->platform->reports();
-        [, , $wake, $again] = array_column(self::shop()->platform->exchanges(), 'message');
+        [$wake, $again] = array_column(self::shop()->platform->exchanges(), 'message');
 
         self::assertSame([$paid['run']['runId'], $paid['run']['attempt']], [$wake['runId'], $wake['attempt']]);
         self::assertSame([$paid['run']['runId'], $paid['run']['attempt']], [$again['runId'], $again['attempt']]);
@@ -142,7 +146,7 @@ class OrderPlayedByThePlatformTest extends TestCase
     public function test_the_failed_run_is_retried_by_a_wake_fenced_with_the_attempt_the_failure_reported(): void
     {
         [, , , $failed] = self::shop()->platform->reports();
-        [, , , , $retry, $again] = array_column(self::shop()->platform->exchanges(), 'message');
+        [, , $retry, $again] = array_column(self::shop()->platform->exchanges(), 'message');
 
         self::assertSame(['wake', $failed['run']['runId'], $failed['run']['attempt']], [$retry['verb'], $retry['runId'], $retry['attempt']]);
         self::assertSame(['wake', $failed['run']['runId'], $failed['run']['attempt']], [$again['verb'], $again['runId'], $again['attempt']]);
@@ -150,7 +154,7 @@ class OrderPlayedByThePlatformTest extends TestCase
 
     public function test_the_worker_killed_inside_a_node_body_announced_its_segment_and_reported_nothing(): void
     {
-        [, , , , $retry] = array_column(self::shop()->platform->exchanges(), 'message');
+        [, , $retry] = array_column(self::shop()->platform->exchanges(), 'message');
         $platform = self::shop()->platform;
 
         self::assertSame(SIGKILL, self::$workerEndedBy);
@@ -171,7 +175,7 @@ class OrderPlayedByThePlatformTest extends TestCase
     public function test_the_dead_run_is_woken_with_the_attempt_the_inspect_showed(): void
     {
         $found = self::inspectAnswer();
-        [, , , , , , , , $wake, $again] = array_column(self::shop()->platform->exchanges(), 'message');
+        [, , , , , , $wake, $again] = array_column(self::shop()->platform->exchanges(), 'message');
 
         self::assertSame(['wake', $found['run']['runId'], $found['run']['attempt']], [$wake['verb'], $wake['runId'], $wake['attempt']]);
         self::assertSame($wake, $again, 'A message sent again is the same message, with the same invocation ID.');
@@ -204,7 +208,7 @@ class OrderPlayedByThePlatformTest extends TestCase
     {
         $shop = self::shop();
 
-        // One entry per order that executed: the start and the signal for the first node, the signal, the wake
+        // One entry per message that executed: the start and the signal for the first node, the signal, the wake
         // of the timer, the retry and the wake of the dead run for the second.
         self::assertSame(2, $shop->executions->count(AwaitPaymentNode::class));
         self::assertSame(4, $shop->executions->count(ShipOrderNode::class));
@@ -243,8 +247,10 @@ class OrderPlayedByThePlatformTest extends TestCase
     {
         $platform = self::$platform = new PlatformSimulator($shop->platform, $shop->iq, Shop::DEFINITION, Shop::WORKFLOW_ID);
 
-        $platform->start();
-        $shop->work();
+        self::$runId = $shop->checkout();
+        [$start] = $shop->take();
+        $shop->worker($start)->finish();
+        $shop->worker($start)->finish();
         self::$entered['after the start'] = self::entered($shop);
         self::$moves['the order waits for its payment'] = $platform->advance();
 
@@ -290,7 +296,7 @@ class OrderPlayedByThePlatformTest extends TestCase
      */
     protected static function inspectAnswer(): array
     {
-        [, , , , , , $inspect] = self::shop()->platform->exchanges();
+        [, , , , $inspect] = self::shop()->platform->exchanges();
 
         return json_decode($inspect['answer']->body, true, flags: JSON_THROW_ON_ERROR);
     }

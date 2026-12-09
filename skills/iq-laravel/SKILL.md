@@ -1,6 +1,6 @@
 ---
 name: iq-laravel
-description: Connect a Laravel application's Neuron AI agents to IQ with the neuron-core/iq-laravel package, one stage at a time — install it with IQ_API_KEY so the container binds the IQ singleton, trace every agent and workflow the container builds with IQ_TRACING (tracer(), IQListener), send neuron:evaluate results with IQOutput in evaluation.php, and run evaluators on platform datasets with dataset() and IQDataset. Orchestration is the advanced stage, wired only on request — durable runs, platform timers, retries and scheduled starts, runs that survive a crash, a deploy or a wait of days, through config/iq.php definitions, the iq queues, POST /iq, iq:sync, RunInvocation, ObserveRun, InvocationSettled and IQ_SIGNING_KEY. Use it whenever the host app is Laravel and the user mentions IQ, traces, evaluation results or datasets on IQ, or durable, orchestrated agents and workflows.
+description: Connect a Laravel application's Neuron AI agents to IQ with the neuron-core/iq-laravel package, one stage at a time — install it with IQ_API_KEY so the container binds the IQ singleton, trace every agent and workflow the container builds with IQ_TRACING (tracer(), IQListener), send neuron:evaluate results with IQOutput in evaluation.php, and run evaluators on platform datasets with dataset() and IQDataset. Orchestration is the advanced stage, wired only on request — durable runs, platform timers and retries, runs that survive a crash, a deploy or a wait of days, through config/iq.php definitions, the iq queues, POST /iq, iq:sync, RunInvocation, ObserveRun, InvocationSettled and IQ_SIGNING_KEY. Use it whenever the host app is Laravel and the user mentions IQ, traces, evaluation results or datasets on IQ, or durable, orchestrated agents and workflows.
 ---
 
 # IQ in Laravel
@@ -16,12 +16,12 @@ It stands on two other skills. **neuron-laravel-integration** lays the Laravel f
 | **0. The service** | `IQ` in the container, injectable anywhere | The package and `IQ_API_KEY` |
 | **1. Observability** | A trace of every run of their agents and workflows | `IQ_TRACING=true`, once the developer has said what content may leave |
 | **2. Evaluation** | The results of `neuron:evaluate` on the platform, and evaluators that run on datasets it keeps | One line of `evaluation.php`; `dataset()` in an evaluator |
-| **3. Orchestration**, advanced | Runs that survive a crash, a deploy or a wait of days; timers, retries and scheduled starts the platform drives | Definitions, the store, two queues, the endpoint, the sync, controllers: [references/orchestration.md](references/orchestration.md) |
+| **3. Orchestration**, advanced | Runs that survive a crash, a deploy or a wait of days; timers and retries the platform drives; every run starts in the application's own code | Definitions, the store, two queues, the endpoint, the sync, controllers: [references/orchestration.md](references/orchestration.md) |
 
 - **Stage 0 comes first, when it is missing.** It needs the API key and nothing else.
 - **A request that names no stage** ("add IQ", "connect this app to IQ") gets stages 0 and 1, then stops. End the answer by naming evaluation as the next step: the results of `neuron:evaluate` sent to the platform, and evaluators run on the datasets it keeps.
 - **A request that names a stage gets stage 0 and that stage.** Tracing, monitoring or observability is stage 1. Evaluation results, an evaluation output, a dataset or evaluations reported from CI is stage 2. Each stage stands on stage 0 alone: a request for evaluation does not turn tracing on. Say in one line which earlier stage is not wired yet, and leave it unwired.
-- **Orchestration is wired only when the developer asks for it**: durable runs, timers, retries, scheduled starts, runs that survive a crash, a deploy or a wait of days, runs started or answered through `$iq->workflow()`, or one of its pieces by name. Read [references/orchestration.md](references/orchestration.md) then, and not before.
+- **Orchestration is wired only when the developer asks for it**: durable runs, timers, retries, runs that survive a crash, a deploy or a wait of days, runs started or answered through `$iq->workflow()`, or one of its pieces by name. Read [references/orchestration.md](references/orchestration.md) then, and not before.
 - **The signing key, the store binding, the queues and their workers, the endpoint and `iq:sync` belong to orchestration.** Never add them for stages 0 to 2, and never present them as requirements of those stages.
 - **A developer who asks for everything gets every stage**, in this order.
 
@@ -326,7 +326,7 @@ public function test_the_refund_evaluator_passes_on_its_dataset(): void
 
 ## Next: Orchestration
 
-Stop after the stage the request named. Read [references/orchestration.md](references/orchestration.md) only when the developer asks for durable runs, timers, retries, scheduled starts, or runs that survive a crash, a deploy or a wait of days. It wires the definitions in `config/iq.php`, the store binding, the two queues and their workers, the endpoint, the error mapping, the deploy with `iq:sync`, the agent's hooks, the controllers that go through `$iq->workflow()`, and `InvocationSettled`. Stages 0 to 2 stay as they are.
+Stop after the stage the request named. Read [references/orchestration.md](references/orchestration.md) only when the developer asks for durable runs, timers, retries, or runs that survive a crash, a deploy or a wait of days. It wires the definitions in `config/iq.php`, the store binding, the two queues and their workers, the endpoint, the error mapping, the deploy with `iq:sync`, the agent's hooks, the controllers that go through `$iq->workflow()`, and `InvocationSettled`. Stages 0 to 2 stay as they are.
 
 ## Pitfalls
 

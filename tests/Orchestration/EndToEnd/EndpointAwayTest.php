@@ -6,7 +6,6 @@ namespace NeuronCore\IQ\Tests\Orchestration\EndToEnd;
 
 use NeuronCore\IQ\Tests\Support\EndToEnd\FailureTableTestCase;
 use NeuronCore\IQ\Tests\Support\EndToEnd\WireLog;
-use NeuronCore\IQ\Tests\Support\ExampleApp\AwaitPaymentNode;
 use NeuronCore\IQ\Orchestration\Verb;
 
 use function array_column;
@@ -20,7 +19,7 @@ use function time;
  * platform last, as during a deploy. The platform alerts and does not end
  * the order: it counts it as accepted and silent, asks once the endpoint
  * answers again, and sends it again. A timer that came due meanwhile fires
- * once, and so does a start whose use-by time has not passed.
+ * once.
  */
 class EndpointAwayTest extends FailureTableTestCase
 {
@@ -57,30 +56,6 @@ class EndpointAwayTest extends FailureTableTestCase
         self::assertCount(1, $this->carried(self::ORDER, Verb::Wake), 'One wake reached the queue of the shop.');
         $this->assertNodeBodiesFinished(self::ORDER, awaitPayment: 1, ship: 1);
         self::assertSame(['unanswered', 'unanswered'], array_column($this->platform->alerts(), 'kind'));
-    }
-
-    public function test_a_start_sent_while_the_endpoint_was_away_runs_once_after_it_is_back_within_its_use_by_time(): void
-    {
-        $this->startWorkers();
-        $this->shop->stopServing();
-        $runId = $this->fire(self::ORDER);
-        $this->awaitUnanswered(times: 1);
-        self::assertSame([0, 0, 0], array_column($this->crossed(WireLog::START, self::ORDER), 'status'), 'The start and its two re-sends met no endpoint.');
-        self::assertSame('open', $this->platform->run($runId)['state'], 'The order is not ended.');
-
-        $this->shop->serve();
-        $this->awaitWait($runId, 'wait_for_event');
-
-        $starts = $this->crossed(WireLog::START, self::ORDER);
-        [$asked] = $this->crossed(WireLog::INSPECT, self::ORDER);
-        self::assertSame([0, 0, 0, 202], array_column($starts, 'status'), 'One more copy, once the endpoint answered again.');
-        self::assertCount(1, array_unique(array_column($starts, 'body')), 'The same start, with its run ID and its use-by time.');
-        self::assertLessThan($starts[3]['fields']['expiresAt'], (int) $starts[3]['headers']['webhook-timestamp'], 'Sent again within its use-by time.');
-        self::assertSame([$runId, null, false], [$asked['fields']['runId'], $asked['answer']['run'], $asked['answer']['claimed']], 'The platform asked first: no copy had claimed the start.');
-        self::assertCount(1, $this->carried(self::ORDER, Verb::Start), 'One start reached the queue of the shop.');
-        self::assertSame(1, $this->shop->nodeRuns->timesEntered(AwaitPaymentNode::class, self::ORDER));
-        $this->assertThePlatformHoldsTheStoredRun(self::ORDER, $runId);
-        self::assertSame(['unanswered'], array_column($this->platform->alerts(), 'kind'));
     }
 
     /**

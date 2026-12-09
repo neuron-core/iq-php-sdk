@@ -10,7 +10,6 @@ use NeuronCore\IQ\Orchestration\ManagedWorkflow;
 use NeuronCore\IQ\Tests\Stub\WaitingWorkflow;
 use NeuronCore\IQ\Tests\Support\Local\LocalTestCase;
 use NeuronCore\IQ\Tests\Support\TestBench;
-use NeuronCore\IQ\Tests\Support\Units\Queued;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function iterator_to_array;
@@ -30,8 +29,6 @@ class RunTagTest extends LocalTestCase
 
     protected const DISPATCHED = 'dispatch(), executed by a worker';
 
-    protected const SENT_BY_THE_PLATFORM = 'a start of the platform, executed by a worker';
-
     #[DataProvider('startsOnBackends')]
     public function test_a_run_carries_the_name_of_the_definition_that_started_it_as_its_tag(string $start, string $backend): void
     {
@@ -47,7 +44,7 @@ class RunTagTest extends LocalTestCase
     {
         $this->benchOn($backend);
 
-        $this->start($start, $this->orders(version: 2), runId: '2-0192f3a8-7c1e');
+        $this->start($start, $this->orders(version: 2));
 
         self::assertSame(self::DEFINITION, $this->tagOfTheStoredRun());
     }
@@ -59,7 +56,7 @@ class RunTagTest extends LocalTestCase
     {
         $rows = [];
         foreach (TestBench::backends() as $backendName => [$backend]) {
-            foreach ([self::RUN_IN_PLACE, self::STREAMED, self::DISPATCHED, self::SENT_BY_THE_PLATFORM] as $start) {
+            foreach ([self::RUN_IN_PLACE, self::STREAMED, self::DISPATCHED] as $start) {
                 $rows["{$start} on {$backendName}"] = [$start, $backend];
             }
         }
@@ -79,16 +76,12 @@ class RunTagTest extends LocalTestCase
             ->workflow(self::DEFINITION, self::WORKFLOW_ID);
     }
 
-    /**
-     * @param string $runId the run ID the platform minted, for the start it sends
-     */
-    protected function start(string $start, ManagedWorkflow $orders, string $runId = self::RUN_ID): void
+    protected function start(string $start, ManagedWorkflow $orders): void
     {
         match ($start) {
             self::RUN_IN_PLACE => $orders->start()->run(),
             self::STREAMED => iterator_to_array($orders->start()->events(), false),
-            self::DISPATCHED => $orders->start()->dispatch(),
-            default => $this->bench->iq->invoke(Queued::start(self::DEFINITION, runId: $runId)),
+            default => $orders->start()->dispatch(),
         };
 
         $this->queue->runAll($this->bench->iq);

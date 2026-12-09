@@ -9,8 +9,6 @@ namespace NeuronCore\IQ\Tests\Support\EndpointFlows;
  */
 enum Move: string
 {
-    case SentStartAgain = 'sent the start again';
-
     case WokeTimer = 'woke the timer of a wait';
 
     case Retried = 'retried a failed run';

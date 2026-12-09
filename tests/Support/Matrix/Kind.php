@@ -12,9 +12,6 @@ use NeuronCore\IQ\Tests\Stub\Matrix\Opening;
  */
 enum Kind
 {
-    /** A start the platform sent. */
-    case PlatformStart;
-
     /** A start the application dispatched: it carries its serialized event. */
     case DispatchedStart;
 
@@ -32,7 +29,7 @@ enum Kind
 
     public function startsTheRun(): bool
     {
-        return $this === self::PlatformStart || $this === self::DispatchedStart;
+        return $this === self::DispatchedStart;
     }
 
     /**
@@ -41,7 +38,7 @@ enum Kind
     public function opening(): Opening
     {
         return match ($this) {
-            self::PlatformStart, self::DispatchedStart => Opening::Passes,
+            self::DispatchedStart => Opening::Passes,
             self::Answer, self::Signal => Opening::AwaitsEvent,
             self::WakeOfDueTimer => Opening::Sleeps,
             self::WakeOfFailedRun, self::WakeOfDeadRun => Opening::FailsOnce,
@@ -54,7 +51,7 @@ enum Kind
     public function continues(): ?WorkflowStatus
     {
         return match ($this) {
-            self::PlatformStart, self::DispatchedStart => null,
+            self::DispatchedStart => null,
             self::Answer, self::Signal, self::WakeOfDueTimer => WorkflowStatus::Suspended,
             self::WakeOfFailedRun => WorkflowStatus::Failed,
             self::WakeOfDeadRun => WorkflowStatus::Running,

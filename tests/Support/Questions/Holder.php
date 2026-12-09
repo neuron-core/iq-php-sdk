@@ -35,7 +35,7 @@ enum Holder: string
     }
 
     /**
-     * Whether the SDK started the run, from a start the platform sent through the queue.
+     * Whether the SDK started the run, from a start the application dispatched to its queue.
      */
     public function wasQueued(): bool
     {

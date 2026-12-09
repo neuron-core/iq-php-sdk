@@ -8,7 +8,7 @@ The SDK gives three things. Adopt them in this order, each when you want it:
 |---|---|---|
 | [Tracing](#2-tracing) | Every run of an agent or a workflow as an OpenTelemetry trace: its nodes, inferences, tool calls and retrievals | The names of nodes, tools and models, token counts, timings, the thread ID of an agent, and the message and the stack trace of every exception. Prompts, completions, tool arguments and tool results too, unless you turn content capture off |
 | [Evaluations](#3-evaluations) | The results of `vendor/bin/neuron evaluation` on the platform, and evaluators that run on datasets the platform keeps | The input, the output, the scores and the failed assertions of every dataset item. Reading a dataset sends nothing but its slug |
-| [Orchestration](#4-orchestration), for advanced use | Runs that survive a crash, a deploy or a wait of days: IQ fires the timers your workflows wait on, retries a run after a failure or a crashed worker, and starts runs on a schedule | Coordination data only: definition names, workflow and run IDs, statuses, wake-up times and the class of an exception. Workflow state, inputs, prompts, answers and results stay in your application; with tracing on, the trace of each run carries what tracing sends |
+| [Orchestration](#4-orchestration), for advanced use | Runs that survive a crash, a deploy or a wait of days: IQ fires the timers your workflows wait on and retries a run after a failure or a crashed worker. Every run starts in your own code | Coordination data only: definition names, workflow and run IDs, statuses, wake-up times and the class of an exception. Workflow state, inputs, prompts, answers and results stay in your application; with tracing on, the trace of each run carries what tracing sends |
 
 All three use one service, built with your API key ([section 1](#1-the-service)). Nothing reaches the platform until a stage sends it.
 
@@ -389,7 +389,7 @@ It prints what the platform did, such as `refund-requests: created, 12 added, 0 
 
 ## 4. Orchestration
 
-For advanced use, and only when you want it: tracing and evaluations need none of this. Your application keeps running every workflow in its own processes and keeps every run in its own store. IQ keeps a list of your runs and a clock: it fires the timers your workflows wait on, retries a run after a failure or a crashed worker, and starts runs on a schedule. For these runs only coordination data reaches it: definition names, workflow and run IDs, statuses, wake-up times and the class of an exception. A trace of each segment reaches it only with tracing on (section 2).
+For advanced use, and only when you want it: tracing and evaluations need none of this. Your application keeps running every workflow in its own processes and keeps every run in its own store. IQ keeps a list of your runs and a clock: it fires the timers your workflows wait on and retries a run after a failure or a crashed worker. It never starts a run: every run starts in your own code, through `$iq->workflow()`, and a run your application starts on a schedule is started by your own scheduler. For these runs only coordination data reaches it: definition names, workflow and run IDs, statuses, wake-up times and the class of an exception. A trace of each segment reaches it only with tracing on (section 2).
 
 Orchestration needs, beside the API key:
 

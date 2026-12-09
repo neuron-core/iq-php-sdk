@@ -105,24 +105,23 @@ class EndpointTest extends TestCase
         self::assertSame(['protocols' => [1]], self::fieldsOf($answer));
     }
 
-    public function test_a_start_is_handed_to_the_dispatcher_as_an_invocation_of_the_platform(): void
+    public function test_a_wake_is_handed_to_the_dispatcher_as_an_invocation_of_the_platform(): void
     {
-        $expiresAt = time() + 900;
-        $start = self::start($expiresAt);
+        $wake = self::wake();
 
-        $answer = $this->endpoint()->handle('POST', self::signed($start), $start);
+        $answer = $this->endpoint()->handle('POST', self::signed($wake), $wake);
 
         self::assertSame([202, '{}'], [$answer->statusCode, $answer->body]);
         self::assertSame(
             [[
                 'invocationId' => self::WEBHOOK_ID,
-                'verb' => 'start',
+                'verb' => 'wake',
                 'origin' => Origin::PLATFORM,
                 'definition' => 'order-fulfilment',
                 'workflowId' => 'order:123',
                 'runId' => '2-01JB2M8Q3W',
-                'attempt' => null,
-                'expiresAt' => $expiresAt,
+                'attempt' => 1,
+                'expiresAt' => null,
                 'signal' => null,
                 'payload' => null,
                 'event' => null,
@@ -132,12 +131,24 @@ class EndpointTest extends TestCase
         );
     }
 
-    public function test_a_start_builds_no_workflow_and_touches_no_store(): void
+    public function test_a_wake_builds_no_workflow_and_touches_no_store(): void
     {
-        $start = self::start(time() + 900);
+        $wake = self::wake();
 
-        $this->endpoint()->handle('POST', self::signed($start), $start);
+        $this->endpoint()->handle('POST', self::signed($wake), $wake);
 
+        self::assertSame([0, 0], [$this->workflowsBuilt, $this->storesOpened]);
+    }
+
+    public function test_a_start_is_answered_400_and_nothing_is_dispatched(): void
+    {
+        $start = '{"protocol":1,"verb":"start","invocationId":"' . self::WEBHOOK_ID . '","definition":"order-fulfilment",'
+            . '"workflowId":"order:123","runId":"2-01JB2M8Q3W","expiresAt":' . (time() + 900) . '}';
+
+        $answer = $this->endpoint()->handle('POST', self::signed($start), $start);
+
+        self::assertSame([400, ['code' => 'invalid_request']], [$answer->statusCode, self::fieldsOf($answer)]);
+        self::assertSame([], $this->queue->dispatched());
         self::assertSame([0, 0], [$this->workflowsBuilt, $this->storesOpened]);
     }
 
@@ -148,11 +159,11 @@ class EndpointTest extends TestCase
         self::assertSame([0, 0], [$this->workflowsBuilt, $this->storesOpened]);
     }
 
-    public function test_a_start_of_a_version_this_deployment_lacks_is_not_dispatched(): void
+    public function test_a_wake_of_a_version_this_deployment_lacks_is_not_dispatched(): void
     {
-        $start = self::start(time() + 900, runId: '7-01JB2M8Q3W');
+        $wake = self::wake(runId: '7-01JB2M8Q3W');
 
-        $answer = $this->endpoint()->handle('POST', self::signed($start), $start);
+        $answer = $this->endpoint()->handle('POST', self::signed($wake), $wake);
 
         self::assertSame([404, ['code' => 'unknown_version']], [$answer->statusCode, self::fieldsOf($answer)]);
         self::assertSame([], $this->queue->dispatched());
@@ -213,16 +224,16 @@ class EndpointTest extends TestCase
         ];
     }
 
-    protected static function start(int $expiresAt, string $runId = '2-01JB2M8Q3W'): string
+    protected static function wake(string $runId = '2-01JB2M8Q3W'): string
     {
         return json_encode([
             'protocol' => 1,
-            'verb' => 'start',
+            'verb' => 'wake',
             'invocationId' => self::WEBHOOK_ID,
             'definition' => 'order-fulfilment',
             'workflowId' => 'order:123',
             'runId' => $runId,
-            'expiresAt' => $expiresAt,
+            'attempt' => 1,
         ], JSON_THROW_ON_ERROR);
     }
 

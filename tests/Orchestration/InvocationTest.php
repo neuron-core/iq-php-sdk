@@ -194,7 +194,6 @@ class InvocationTest extends TestCase
     public static function invocations(): array
     {
         return [
-            'a start of the platform' => [self::invocation('inv_01JB2M', Verb::Start, 'platform', expiresAt: 1791368100)],
             'a start the application dispatched, with its event' => [self::invocation(
                 'inv_0192f3a8',
                 Verb::Start,

@@ -133,7 +133,7 @@ class ClaimedFieldTest extends RunnerTestCase
         $this->bench->platform->failNext();
         $this->bench->iq->setDispatcher(new UnreachableQueue());
 
-        return $this->start('greeting', self::APPLICATION);
+        return $this->start('greeting');
     }
 
     protected function startRacedForTheLedger(): Invocation

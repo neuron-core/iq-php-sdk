@@ -57,15 +57,14 @@ class AbandonTest extends QuestionsTestCase
     }
 
     #[DataProvider('backends')]
-    public function test_a_start_with_the_abandoned_run_id_delivered_afterwards_is_rejected_as_already_claimed_and_runs_nothing(string $backend): void
+    public function test_a_start_still_queued_with_the_abandoned_run_id_is_rejected_as_already_claimed_and_runs_nothing(string $backend): void
     {
         $bench = $this->ordersOn($backend);
+        $this->queueStart();
         $this->deliver($this->abandon(self::RUN_ID));
 
-        $accepted = $this->deliver($this->start());
         [$report] = $this->work();
 
-        self::assertSame(202, $accepted->statusCode);
         self::assertInstanceOf(Report::class, $report);
         self::assertSame([Outcome::Rejected, Code::AlreadyClaimed->value, null], [$report->outcome, $report->code, $report->run]);
         self::assertSame(0, $bench->executions->total());
@@ -210,14 +209,22 @@ class AbandonTest extends QuestionsTestCase
     }
 
     #[DataProvider('discardableHoldersOnBackends')]
-    public function test_an_abandon_that_carries_no_attempt_discards_the_run_whatever_attempt_it_is_at(string $backend, Holder $holder): void
-    {
+    public function test_an_abandon_that_carries_no_attempt_is_answered_400_invalid_request_and_leaves_the_run_and_the_ledger_as_they_were(
+        string $backend,
+        Holder $holder,
+    ): void {
         $this->benchOn($backend);
 
-        $answer = $this->whileHeldBy($holder, fn (): HttpResponse => $this->abandonTheHolder(attemptsAhead: null));
+        [$before, $answer, $after] = $this->whileHeldBy($holder, function (): array {
+            $before = [$this->storedRun(), $this->ledger()];
+            $abandon = $this->abandon($before[0]['runId']);
+            unset($abandon['attempt']);
 
-        self::assertSame(self::DISCARDED, self::answered($answer));
-        self::assertNull($this->storedRun());
+            return [$before, $this->deliver($abandon), [$this->storedRun(), $this->ledger()]];
+        });
+
+        self::assertSame([400, ['code' => 'invalid_request']], [$answer->statusCode, self::fieldsOf($answer)]);
+        self::assertSame($before, $after);
     }
 
     #[DataProvider('everyHolderOnBackends')]
@@ -242,7 +249,7 @@ class AbandonTest extends QuestionsTestCase
     public function test_an_attempt_the_run_has_left_behind_is_stale(string $backend): void
     {
         $bench = $this->ordersOn($backend);
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->work();
         $bench->iq->workflow(self::DEFINITION, self::WORKFLOW_ID)->signal(WaitingWorkflow::EVENT)->run();
 
@@ -252,14 +259,14 @@ class AbandonTest extends QuestionsTestCase
         self::assertSame([409, 'stale_attempt', 2], [$answer->statusCode, $refusal['code'], $refusal['run']['attempt']]);
     }
 
-    #[DataProvider('fencesThatAreNotStale')]
-    public function test_a_run_executing_under_a_live_lease_is_answered_409_executing_with_the_run_and_goes_on(string $backend, ?int $attemptsAhead): void
+    #[DataProvider('backends')]
+    public function test_a_run_executing_under_a_live_lease_is_answered_409_executing_with_the_run_and_goes_on(string $backend): void
     {
         $this->benchOn($backend);
 
         [$held, $answer] = $this->whileHeldBy(
             Holder::Executing,
-            fn (): array => [$this->storedRun(), $this->abandonTheHolder($attemptsAhead)],
+            fn (): array => [$this->storedRun(), $this->abandonTheHolder()],
         );
 
         self::assertSame(
@@ -271,16 +278,14 @@ class AbandonTest extends QuestionsTestCase
         self::assertSame([Outcome::Completed, 1], [$report->outcome, $report->executedAttempt], 'The segment in flight was not disturbed.');
     }
 
-    #[DataProvider('fencesThatAreNotStale')]
-    public function test_a_completion_retained_by_code_outside_the_sdk_is_answered_409_completed_with_the_run_which_stays(
-        string $backend,
-        ?int $attemptsAhead,
-    ): void {
+    #[DataProvider('backends')]
+    public function test_a_completion_retained_by_code_outside_the_sdk_is_answered_409_completed_with_the_run_which_stays(string $backend): void
+    {
         $this->benchOn($backend);
 
         [$held, $answer] = $this->whileHeldBy(
             Holder::Retained,
-            fn (): array => [$this->storedRun(), $this->abandonTheHolder($attemptsAhead)],
+            fn (): array => [$this->storedRun(), $this->abandonTheHolder()],
         );
 
         self::assertSame(
@@ -338,7 +343,7 @@ class AbandonTest extends QuestionsTestCase
         $bench = $this->benchOn($backend);
         $this->whileHeldBy(Holder::WaitingForAnEvent, fn (): HttpResponse => $this->deliver($this->abandon(self::NEVER_RAN)));
 
-        $this->deliver($this->start(['invocationId' => 'inv_late', 'runId' => self::NEVER_RAN]));
+        $this->queueStart(self::NEVER_RAN, 'inv_late');
         [$report] = $this->work();
 
         self::assertInstanceOf(Report::class, $report);
@@ -346,15 +351,15 @@ class AbandonTest extends QuestionsTestCase
         self::assertSame(1, $bench->executions->count(AwaitPaymentNode::class));
     }
 
-    #[DataProvider('fencesThatAreNotStale')]
-    public function test_a_run_whose_start_event_class_no_longer_loads_is_discarded_and_answered_200(string $backend, ?int $attemptsAhead): void
+    #[DataProvider('backends')]
+    public function test_a_run_whose_start_event_class_no_longer_loads_is_discarded_and_answered_200(string $backend): void
     {
         $this->ordersOn($backend);
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->work();
         $this->removeTheClassOfTheStartEvent();
 
-        $answer = $this->deliver($this->abandon(self::RUN_ID, $attemptsAhead === null ? null : 1 + $attemptsAhead));
+        $answer = $this->deliver($this->abandon(self::RUN_ID, attempt: 1));
 
         self::assertSame(self::DISCARDED, self::answered($answer));
         self::assertNull(($this->bench->persistence)()->get(self::WORKFLOW_ID, '__control'));
@@ -367,7 +372,7 @@ class AbandonTest extends QuestionsTestCase
         $bench = $this->ordersOn($backend);
         $executions = $bench->executions;
         $bench->iq->register('nightly-reconciliation', static fn (): Workflow => new CompletingWorkflow($executions));
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->work();
         $this->removeTheClassOfTheStartEvent();
 
@@ -380,7 +385,7 @@ class AbandonTest extends QuestionsTestCase
     public function test_a_refused_abandon_of_a_run_that_cannot_be_read_in_full_says_that_no_snapshot_was_read(string $backend): void
     {
         $this->ordersOn($backend);
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->work();
         $this->removeTheClassOfTheStartEvent();
 
@@ -398,7 +403,7 @@ class AbandonTest extends QuestionsTestCase
         string $backend,
     ): void {
         $bench = $this->ordersOn($backend);
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->work();
         $bench->iq->register(self::DEFINITION, static fn (): Workflow => new ReleasedWithAnErrorWorkflow());
 
@@ -415,7 +420,7 @@ class AbandonTest extends QuestionsTestCase
     ): void {
         $bench = $this->ordersOn($backend);
         $bench->iq->register('nightly-reconciliation', static fn (): Workflow => new ReleasedWithAnErrorWorkflow());
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->work();
 
         $answer = $this->deliver(['definition' => 'nightly-reconciliation'] + $this->abandon(self::RUN_ID, attempt: 1));
@@ -441,7 +446,7 @@ class AbandonTest extends QuestionsTestCase
         $bench = $this->benchOn($backend);
         $this->whileHeldBy(Holder::WaitingForAnEvent, fn (): HttpResponse => $this->abandonTheHolder());
 
-        $this->deliver($this->start(['invocationId' => 'inv_again', 'runId' => '1-a-new-run']));
+        $this->queueStart('1-a-new-run', 'inv_again');
         [$report] = $this->work();
 
         self::assertInstanceOf(Report::class, $report);
@@ -450,12 +455,12 @@ class AbandonTest extends QuestionsTestCase
     }
 
     #[DataProvider('backends')]
-    public function test_the_start_of_the_abandoned_run_sent_again_is_rejected_as_already_claimed(string $backend): void
+    public function test_a_copy_of_the_start_of_the_abandoned_run_is_rejected_as_already_claimed(string $backend): void
     {
         $bench = $this->benchOn($backend);
         $this->whileHeldBy(Holder::WaitingForAnEvent, fn (): HttpResponse => $this->abandonTheHolder());
 
-        $this->deliver($this->start());
+        $this->queueStart();
         [$report] = $this->work();
 
         self::assertInstanceOf(Report::class, $report);
@@ -495,13 +500,5 @@ class AbandonTest extends QuestionsTestCase
     public static function everyHolderOnBackends(): array
     {
         return self::onBackends(...Holder::cases());
-    }
-
-    /**
-     * @return array<string, array<int, mixed>> the backend, and how far the attempt sent is from the one the run is at
-     */
-    public static function fencesThatAreNotStale(): array
-    {
-        return self::onEachBackend(['the right attempt' => [0], 'no attempt' => [null]]);
     }
 }

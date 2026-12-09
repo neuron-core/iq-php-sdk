@@ -12,7 +12,6 @@ use function array_map;
 use function json_encode;
 use function str_repeat;
 use function strlen;
-use function time;
 
 use const JSON_THROW_ON_ERROR;
 
@@ -62,7 +61,7 @@ class BodyTest extends RequestTestCase
     public function test_a_field_whose_name_begins_with_a_nul_is_ignored_like_any_field_the_protocol_does_not_know(string $backend): void
     {
         $this->shop($backend);
-        $body = '{"protocol":1,"verb":"ping","\u0000trace":1,"trigger":[{"\u0000":null}]}';
+        $body = '{"protocol":1,"verb":"ping","\u0000trace":1,"extension":[{"\u0000":null}]}';
 
         // Handed over beside post(): the schema check that follows every exchange needs the message as a PHP
         // object, and PHP has no object with such a property.
@@ -76,7 +75,7 @@ class BodyTest extends RequestTestCase
     {
         $this->shop($backend);
 
-        $answer = $this->deliver($this->start(['traceId' => '4bf92f3577b34da6', 'trigger' => ['schedule' => 'nightly']]));
+        $answer = $this->deliver($this->wake(1, ['traceId' => '4bf92f3577b34da6', 'extension' => ['region' => 'eu']]));
 
         self::assertSame(202, $answer->statusCode);
     }
@@ -86,7 +85,7 @@ class BodyTest extends RequestTestCase
     {
         $this->shop($backend);
 
-        $answer = $this->post('{"protocol":1,"verb":"ping","trigger":' . str_repeat('[', 100) . str_repeat(']', 100) . '}');
+        $answer = $this->post('{"protocol":1,"verb":"ping","extension":' . str_repeat('[', 100) . str_repeat(']', 100) . '}');
 
         self::assertSame(200, $answer->statusCode);
     }
@@ -107,7 +106,7 @@ class BodyTest extends RequestTestCase
     {
         $this->shop($backend);
 
-        $answer = $this->post($body, $this->signed($body, 'inv_start'));
+        $answer = $this->post($body, $this->signed($body, 'inv_wake_1'));
 
         self::assertSame(self::INVALID_REQUEST, self::statusAndBody($answer));
         $this->assertNothingWasDone();
@@ -122,7 +121,7 @@ class BodyTest extends RequestTestCase
         $this->shop($backend);
         $body = $this->messageOf($verb, $length);
 
-        $answer = $this->post($body, $this->signed($body, 'inv_start'));
+        $answer = $this->post($body, $this->signed($body, 'inv_wake_1'));
 
         self::assertSame(self::INVALID_REQUEST, self::statusAndBody($answer));
         $this->assertNothingWasDone();
@@ -134,7 +133,7 @@ class BodyTest extends RequestTestCase
         $this->shop($backend);
         $body = '{"protocol":2,"verb":"ping","padding":"' . str_repeat('a', 65_536) . '"}';
 
-        $answer = $this->post($body, $this->signed($body, 'inv_start'));
+        $answer = $this->post($body, $this->signed($body, 'inv_wake_1'));
 
         self::assertSame(self::INVALID_REQUEST, self::statusAndBody($answer), 'Decoded, this body would be unsupported_protocol.');
     }
@@ -150,12 +149,12 @@ class BodyTest extends RequestTestCase
     }
 
     #[DataProvider('backends')]
-    public function test_a_start_of_65536_bytes_is_queued(string $backend): void
+    public function test_a_wake_of_65536_bytes_is_queued(string $backend): void
     {
         $this->shop($backend);
-        $body = $this->messageOf('start', self::LONGEST_BODY);
+        $body = $this->messageOf('wake', self::LONGEST_BODY);
 
-        $answer = $this->post($body, $this->signed($body, 'inv_start'));
+        $answer = $this->post($body, $this->signed($body, 'inv_wake_1'));
 
         self::assertSame(202, $answer->statusCode);
     }
@@ -170,12 +169,12 @@ class BodyTest extends RequestTestCase
         self::assertSame(self::INVALID_REQUEST, self::statusAndBody($answer));
     }
 
-    #[DataProvider('fieldsOfAStart')]
-    public function test_a_start_with_a_field_of_five_megabytes_is_answered_400_invalid_request_and_does_nothing(string $backend, string $field): void
+    #[DataProvider('fieldsOfAWake')]
+    public function test_a_wake_with_a_field_of_five_megabytes_is_answered_400_invalid_request_and_does_nothing(string $backend, string $field): void
     {
         $this->shop($backend);
 
-        $answer = $this->deliver($this->start([$field => str_repeat('a', self::FIVE_MEGABYTES)]));
+        $answer = $this->deliver($this->wake(1, [$field => str_repeat('a', self::FIVE_MEGABYTES)]));
 
         self::assertSame(self::INVALID_REQUEST, self::statusAndBody($answer));
         $this->assertNothingWasDone();
@@ -195,10 +194,10 @@ class BodyTest extends RequestTestCase
     public function test_the_last_of_two_verbs_is_the_one_obeyed(string $backend): void
     {
         $this->shop($backend);
-        $body = '{"protocol":1,"verb":"start","invocationId":"inv_start","definition":"order-fulfilment","workflowId":"order:123",'
-            . '"runId":"1-0192f3a8","expiresAt":' . (time() + 900) . ',"verb":"ping"}';
+        $body = '{"protocol":1,"verb":"wake","invocationId":"inv_wake_1","definition":"order-fulfilment","workflowId":"order:123",'
+            . '"runId":"1-0192f3a8","attempt":1,"verb":"ping"}';
 
-        $answer = $this->post($body, $this->signed($body, 'inv_start'));
+        $answer = $this->post($body, $this->signed($body, 'inv_wake_1'));
 
         self::assertSame([200, '{"protocols":[1]}'], self::statusAndBody($answer));
         $this->assertNothingWasDone();
@@ -208,10 +207,10 @@ class BodyTest extends RequestTestCase
     public function test_the_last_of_two_run_ids_is_the_one_queued(string $backend): void
     {
         $this->shop($backend);
-        $body = '{"protocol":1,"verb":"start","invocationId":"inv_start","definition":"order-fulfilment","workflowId":"order:123",'
-            . '"runId":"1-the-first","runId":"1-the-last","expiresAt":' . (time() + 900) . '}';
+        $body = '{"protocol":1,"verb":"wake","invocationId":"inv_wake_1","definition":"order-fulfilment","workflowId":"order:123",'
+            . '"runId":"1-the-first","runId":"1-the-last","attempt":1}';
 
-        $answer = $this->post($body, $this->signed($body, 'inv_start'));
+        $answer = $this->post($body, $this->signed($body, 'inv_wake_1'));
 
         self::assertSame(202, $answer->statusCode);
         self::assertSame(['1-the-last'], array_map(static fn (Invocation $queued): string => $queued->runId, $this->queue->dispatched()));
@@ -224,17 +223,17 @@ class BodyTest extends RequestTestCase
     {
         return self::onEveryBackend([
             'a ping one byte too long' => ['ping', self::LONGEST_BODY + 1],
-            'a start one byte too long' => ['start', self::LONGEST_BODY + 1],
+            'a wake one byte too long' => ['wake', self::LONGEST_BODY + 1],
             'a ping of five megabytes' => ['ping', self::FIVE_MEGABYTES],
         ]);
     }
 
     /**
-     * A valid ping or start of exactly that many bytes: a field the protocol does not know fills it up.
+     * A valid ping or wake of exactly that many bytes: a field the protocol does not know fills it up.
      */
     protected function messageOf(string $verb, int $length): string
     {
-        $message = ($verb === 'start' ? $this->start() : ['verb' => $verb]) + ['protocol' => 1];
+        $message = ($verb === 'wake' ? $this->wake(1) : ['verb' => $verb]) + ['protocol' => 1];
         $unpadded = json_encode($message + ['padding' => ''], JSON_THROW_ON_ERROR);
         $body = json_encode($message + ['padding' => str_repeat('a', $length - strlen($unpadded))], JSON_THROW_ON_ERROR);
 
@@ -281,8 +280,8 @@ class BodyTest extends RequestTestCase
     public static function bodiesNestedTooDeepToDecode(): array
     {
         return self::onEveryBackend([
-            'a ping with an unknown field nested 1,000 levels deep' => ['{"protocol":1,"verb":"ping","trigger":' . str_repeat('[', 1000) . str_repeat(']', 1000) . '}'],
-            'a ping with an unknown field nested 10,000 objects deep' => ['{"protocol":1,"verb":"ping","trigger":' . str_repeat('{"a":', 10_000) . '1' . str_repeat('}', 10_000) . '}'],
+            'a ping with an unknown field nested 1,000 levels deep' => ['{"protocol":1,"verb":"ping","extension":' . str_repeat('[', 1000) . str_repeat(']', 1000) . '}'],
+            'a ping with an unknown field nested 10,000 objects deep' => ['{"protocol":1,"verb":"ping","extension":' . str_repeat('{"a":', 10_000) . '1' . str_repeat('}', 10_000) . '}'],
             'sixty thousand lists that never close' => [str_repeat('[', 60_000)],
             'ten thousand objects that never close' => [str_repeat('{"a":', 10_000)],
         ]);
@@ -293,16 +292,16 @@ class BodyTest extends RequestTestCase
      */
     public static function bodiesThatAreNotUtf8(): array
     {
-        $start = '"invocationId":"inv_start","definition":"order-fulfilment","runId":"1-0192f3a8","expiresAt":1,';
+        $wake = '"invocationId":"inv_wake_1","definition":"order-fulfilment","runId":"1-0192f3a8","attempt":1,';
 
         return self::onEveryBackend([
-            'a byte that is no UTF-8 in a field of the verb' => ['{"protocol":1,"verb":"start",' . $start . "\"workflowId\":\"order:\xFF\"}"],
-            'a byte that is no UTF-8 in a field the protocol does not know' => ['{"protocol":1,"verb":"start",' . $start . "\"workflowId\":\"order:123\",\"note\":\"\xFF\"}"],
-            'a byte that is no UTF-8 in the name of a field' => ['{"protocol":1,"verb":"start",' . $start . "\"workflowId\":\"order:123\",\"\xC3\x28\":1}"],
-            'a character cut short' => ['{"protocol":1,"verb":"start",' . $start . "\"workflowId\":\"order:\xE2\x82\"}"],
-            'an overlong encoding of a slash' => ['{"protocol":1,"verb":"start",' . $start . "\"workflowId\":\"order\xC0\xAF123\"}"],
-            'half of a surrogate pair, escaped' => ['{"protocol":1,"verb":"start",' . $start . '"workflowId":"order:\ud83d"}'],
-            'Latin-1' => ['{"protocol":1,"verb":"start",' . $start . "\"workflowId\":\"caf\xE9\"}"],
+            'a byte that is no UTF-8 in a field of the verb' => ['{"protocol":1,"verb":"wake",' . $wake . "\"workflowId\":\"order:\xFF\"}"],
+            'a byte that is no UTF-8 in a field the protocol does not know' => ['{"protocol":1,"verb":"wake",' . $wake . "\"workflowId\":\"order:123\",\"note\":\"\xFF\"}"],
+            'a byte that is no UTF-8 in the name of a field' => ['{"protocol":1,"verb":"wake",' . $wake . "\"workflowId\":\"order:123\",\"\xC3\x28\":1}"],
+            'a character cut short' => ['{"protocol":1,"verb":"wake",' . $wake . "\"workflowId\":\"order:\xE2\x82\"}"],
+            'an overlong encoding of a slash' => ['{"protocol":1,"verb":"wake",' . $wake . "\"workflowId\":\"order\xC0\xAF123\"}"],
+            'half of a surrogate pair, escaped' => ['{"protocol":1,"verb":"wake",' . $wake . '"workflowId":"order:\ud83d"}'],
+            'Latin-1' => ['{"protocol":1,"verb":"wake",' . $wake . "\"workflowId\":\"caf\xE9\"}"],
             'UTF-16' => ["\xFF\xFE{\x00\"\x00p\x00\"\x00:\x001\x00}\x00"],
         ]);
     }
@@ -310,7 +309,7 @@ class BodyTest extends RequestTestCase
     /**
      * @return array<string, array<int, mixed>>
      */
-    public static function fieldsOfAStart(): array
+    public static function fieldsOfAWake(): array
     {
         return self::onEveryBackend([
             'definition' => ['definition'],

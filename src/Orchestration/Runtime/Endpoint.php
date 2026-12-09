@@ -30,9 +30,8 @@ use function time;
 use const JSON_THROW_ON_ERROR;
 
 /**
- * The signed URL the platform calls. A start and a wake are handed to the
- * queue; an inspect, an abandon, a ping and a sync are answered in the
- * request.
+ * The signed URL the platform calls. A wake is handed to the queue; an
+ * inspect, an abandon, a ping and a sync are answered in the request.
  *
  * @internal
  */
@@ -101,7 +100,7 @@ final class Endpoint
             return $this->refuse(400, Code::InvalidRequest);
         }
 
-        $message = PlatformMessage::decode($body, $webhookId, $now);
+        $message = PlatformMessage::decode($body, $webhookId);
 
         return $message instanceof Code ? $this->refuse(400, $message) : $this->answer($message);
     }
@@ -143,13 +142,14 @@ final class Endpoint
         return match ($message->verb) {
             PlatformMessage::INSPECT => $this->inspect($message, $definition),
             PlatformMessage::ABANDON => $this->abandon($message, $definition),
+            // A wake, the only message a worker executes.
             default => $this->queue($message),
         };
     }
 
     /**
-     * A start and a wake execute on the version their run ID pins, so this deployment must have it. An
-     * inspect and an abandon only read and free the store, which every version of a definition shares.
+     * A wake executes on the version its run ID pins, so this deployment must have it. An inspect and an
+     * abandon only read and free the store, which every version of a definition shares.
      *
      * @throws IQException unknown_definition, unknown_version
      */
@@ -158,7 +158,7 @@ final class Endpoint
         $name = $message->definition;
 
         return match (true) {
-            $message->runsInQueue() => $this->registry->pinned($name, $message->runId),
+            $message->verb === PlatformMessage::WAKE => $this->registry->pinned($name, $message->runId),
             $message->runId === null => $this->registry->current($name),
             default => $this->registry->reader($name, $message->runId),
         };
@@ -217,10 +217,11 @@ final class Endpoint
 
     /**
      * The run that holds the workflow ID is looked at first: for one another definition started, nothing is
-     * written. The run ID is then entered in the ledger, so that a start still waiting in the queue never runs,
-     * and a run that holds the workflow ID is left to the workflow's own abandon(), which keeps the guard of an
-     * agent in force. With no run there, an entry this call wrote means the start will never run; one it
-     * found there cannot say why, and the platform inspects.
+     * written. The run ID is then entered in the ledger, so that no copy of its start still waiting in the
+     * application's queue can run, and a run that holds the workflow ID is left to the workflow's own abandon(),
+     * fenced with the run ID and the attempt, which keeps the guard of an agent in force. With no run there, an
+     * entry this call wrote means the start will never run; one it found there cannot say why, and the platform
+     * inspects.
      */
     protected function abandon(PlatformMessage $message, Definition $definition): HttpResponse
     {
@@ -238,7 +239,8 @@ final class Endpoint
                 return $this->refuse(400, Code::InvalidRequest);
             }
 
-            $entered = $this->ledger->claim($workflowId, $runId, time() + PlatformMessage::LONGEST_START_LIFETIME) === Claim::Written;
+            // Every copy of the start still queued was dispatched before now: its use-by time comes before the entry's.
+            $entered = $this->ledger->claim($workflowId, $runId, time() + LocalSegment::START_LIFETIME) === Claim::Written;
             $refusal = $this->refusalOfAbandon($workflow, $runId, $message->attempt, $entered, $holder);
 
             try {
@@ -291,7 +293,7 @@ final class Endpoint
     protected function refusalOfAbandon(
         Workflow $workflow,
         string $runId,
-        ?int $attempt,
+        int $attempt,
         bool $entered,
         WorkflowRunSnapshot|Throwable|null $holder,
     ): ?string {

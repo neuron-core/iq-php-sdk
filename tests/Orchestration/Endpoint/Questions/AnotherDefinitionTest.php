@@ -186,13 +186,13 @@ class AnotherDefinitionTest extends QuestionsTestCase
     }
 
     /**
-     * The platform started an order and a worker ran its first segment: the run waits for its payment, and
-     * carries the tag "order-fulfilment".
+     * The application queued the start of an order and a worker ran its first segment: the run waits for its
+     * payment, and carries the tag "order-fulfilment".
      */
     protected function orderWaitingOn(string $backend): void
     {
         $this->twoDefinitionsOn($backend);
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->work();
     }
 

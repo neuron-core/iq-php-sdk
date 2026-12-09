@@ -36,7 +36,7 @@ class AbandonInterleavingTest extends QuestionsTestCase
     public function test_an_abandon_that_gets_in_before_the_worker_writes_its_claim_is_answered_200_and_the_start_is_rejected(string $backend): void
     {
         $bench = $this->ordersOn($backend);
-        $this->deliver($this->start());
+        $this->queueStart();
         $answer = null;
         $this->letInJustBefore(self::writeOfTheLedger(...), function () use (&$answer): void {
             $answer = $this->deliver($this->abandon(self::RUN_ID));
@@ -56,7 +56,7 @@ class AbandonInterleavingTest extends QuestionsTestCase
         string $backend,
     ): void {
         $bench = $this->ordersOn($backend);
-        $this->deliver($this->start());
+        $this->queueStart();
         $answer = null;
         $this->letInJustBefore(self::ignitionOfTheRun(...), function () use (&$answer): void {
             $answer = $this->deliver($this->abandon(self::RUN_ID));
@@ -77,7 +77,7 @@ class AbandonInterleavingTest extends QuestionsTestCase
         string $backend,
     ): void {
         $this->ordersOn($backend);
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->letInJustBefore(self::writeOfTheLedger(...), function (): void {
             $this->settled = $this->work();
         });
@@ -100,7 +100,7 @@ class AbandonInterleavingTest extends QuestionsTestCase
         string $backend,
     ): void {
         $bench = $this->ordersOn($backend);
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->letInJustBefore(self::writeOfTheLedger(...), function (): void {
             $this->work();
         });
@@ -118,7 +118,7 @@ class AbandonInterleavingTest extends QuestionsTestCase
         string $backend,
     ): void {
         $bench = $this->ordersOn($backend);
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->work();
         $this->letInJustBefore(self::removalOfTheRun(...), static function () use ($bench): void {
             $bench->iq->workflow(self::DEFINITION, self::WORKFLOW_ID)->signal(WaitingWorkflow::EVENT)->run();
@@ -212,7 +212,7 @@ class AbandonInterleavingTest extends QuestionsTestCase
         $bench = $this->ordersOn($backend);
         $bench->iq->workflow(self::DEFINITION, self::WORKFLOW_ID)->start()->run();
         $this->work();
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->letInJustBefore(self::readOfTheRun(3), function (): void {
             // What the worker of another process does when it completes the run at that moment: it removes its records.
             $store = ($this->bench->persistence)();

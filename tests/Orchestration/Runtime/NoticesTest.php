@@ -6,6 +6,7 @@ namespace NeuronCore\IQ\Tests\Orchestration\Runtime;
 
 use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\Orchestration\Runtime\Notices;
+use NeuronCore\IQ\Orchestration\Runtime\Origin;
 use NeuronCore\IQ\Tests\Support\ProtocolSchema;
 use NeuronCore\IQ\Orchestration\Verb;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -180,6 +181,8 @@ class NoticesTest extends TestCase
     }
 
     /**
+     * A wake of the platform, or a segment the application dispatched.
+     *
      * @param array<string, mixed>|null $payload
      */
     protected static function segment(Verb $verb, ?int $attempt = null, ?string $signal = null, ?array $payload = null): Invocation
@@ -187,7 +190,7 @@ class NoticesTest extends TestCase
         return new Invocation(
             'inv_01JB7K4T9QW2',
             $verb,
-            'platform',
+            $verb === Verb::Wake ? Origin::PLATFORM : Origin::APPLICATION,
             'order-fulfilment',
             'order:123',
             '2-0192f3a8-7c1e-7d3a-9b1c-2f4e6a8c0d12',

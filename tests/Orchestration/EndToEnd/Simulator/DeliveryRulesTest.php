@@ -29,40 +29,41 @@ class DeliveryRulesTest extends SimulatorTestCase
 
     public function test_a_202_makes_the_platform_assume_nothing_of_the_run(): void
     {
-        $runId = $this->startByThePlatform();
+        $run = Shown::suspended(self::runId(), 2, time() - 1);
+        $runId = $this->aWakeIsDueThatTheEndpointAnswersWith($run, [202]);
 
-        self::assertSame(['open', null], [$this->held($runId)['state'], $this->held($runId)['run']]);
+        self::assertSame(['wake timer:1: 202'], $this->tick());
+
+        self::assertSame(['open', $run], [$this->held($runId)['state'], $this->held($runId)['run']]);
     }
 
     public function test_a_503_is_followed_by_the_same_message_once_its_retry_after_has_passed(): void
     {
-        $this->endpoint->answerNext('start', 503, ['code' => 'dispatch_failed'], ['Retry-After' => '5']);
-        $this->startByThePlatform();
+        $this->endpoint->answerNext('wake', 503, ['code' => 'dispatch_failed'], ['Retry-After' => '5']);
+        $this->runOfTheApplication(run: Shown::suspended(self::runId(), 2, time() - 1));
 
-        self::assertSame([], $this->tick());
+        self::assertSame([['wake timer:1: 503'], []], [$this->tick(), $this->tick()]);
         $this->timePasses(5);
 
-        self::assertSame(['start resend: 202'], $this->tick());
-        [$first, $again] = $this->sent(WireLog::START);
+        self::assertSame(['wake timer:1: 202'], $this->tick());
+        [$first, $again] = $this->sent(WireLog::WAKE);
         self::assertSame($first, $again);
     }
 
     public function test_a_500_is_followed_by_the_same_message_after_a_back_off(): void
     {
-        $this->endpoint->answerNext('start', 500, ['code' => 'internal_error']);
-        $this->startByThePlatform();
+        $this->aWakeIsDueThatTheEndpointAnswersWith(Shown::suspended(self::runId(), 2, time() - 1), [500]);
 
-        self::assertSame([], $this->tick());
+        self::assertSame([['wake timer:1: 500'], []], [$this->tick(), $this->tick()]);
         $this->timePasses(self::RESEND_DELAY);
 
-        self::assertSame(['start resend: 202'], $this->tick());
+        self::assertSame(['wake timer:1: 202'], $this->tick());
     }
 
     public function test_the_back_off_doubles_with_every_answer_of_no_use(): void
     {
-        $this->endpoint->answerNext('start', 500, ['code' => 'internal_error']);
-        $this->endpoint->answerNext('start', 500, ['code' => 'internal_error']);
-        $this->startByThePlatform();
+        $this->aWakeIsDueThatTheEndpointAnswersWith(Shown::suspended(self::runId(), 2, time() - 1), [500, 500]);
+        $this->tick();
         $this->timePasses(self::RESEND_DELAY);
         $this->tick();
 
@@ -70,7 +71,7 @@ class DeliveryRulesTest extends SimulatorTestCase
         self::assertSame([], $this->tick(), 'Not after the first delay once more.');
         $this->timePasses(self::RESEND_DELAY);
 
-        self::assertSame(['start resend: 202'], $this->tick());
+        self::assertSame(['wake timer:1: 202'], $this->tick());
     }
 
     public function test_the_delivery_values_are_those_of_the_durations_table_of_appendix_b(): void
@@ -86,24 +87,29 @@ class DeliveryRulesTest extends SimulatorTestCase
     public function test_a_message_that_keeps_getting_a_500_is_sent_a_bounded_number_of_times_and_then_raises_an_alert(): void
     {
         $this->platform->configure(['resendDelay' => 0, 'uncertainResends' => 2]);
-        foreach ([1, 2, 3, 4] as $ignored) {
-            $this->endpoint->answerNext('start', 500, ['code' => 'internal_error']);
-        }
-        $runId = $this->startByThePlatform();
+        $runId = $this->aWakeIsDueThatTheEndpointAnswersWith(Shown::suspended(self::runId(), 2, time() - 1), [500, 500, 500, 500]);
 
-        self::assertSame([['start resend: 500'], ['start resend: 500'], []], [$this->tick(), $this->tick(), $this->tick()]);
+        self::assertSame(
+            [['wake timer:1: 500'], ['wake timer:1: 500'], ['wake timer:1: 500'], []],
+            [$this->tick(), $this->tick(), $this->tick(), $this->tick()],
+        );
         self::assertSame([['unanswered', $runId]], $this->alerts());
     }
 
     public function test_a_message_that_got_a_500_is_sent_again_although_its_announcement_shows_that_it_was_queued(): void
     {
-        $this->endpoint->answerNext('start', 500, ['code' => 'internal_error']);
-        $runId = $this->startByThePlatform();
-        $this->application->announce($runId, self::WORKFLOW_ID, ['invocationId' => $this->sent(WireLog::START)[0]['invocationId'], 'origin' => 'platform']);
+        $runId = $this->aWakeIsDueThatTheEndpointAnswersWith(Shown::suspended(self::runId(), 2, time() - 1), [500]);
+        $this->tick();
+        $this->application->announce($runId, self::WORKFLOW_ID, [
+            'invocationId' => $this->sent(WireLog::WAKE)[0]['invocationId'],
+            'verb' => 'wake',
+            'origin' => 'platform',
+            'attempt' => 2,
+        ]);
 
         $this->timePasses(self::RESEND_DELAY);
 
-        self::assertSame(['start resend: 202'], $this->tick(), 'Rule 13 allows the platform not to: the ledger refuses the copy.');
+        self::assertSame(['wake timer:1: 202'], $this->tick(), 'Rule 13 allows the platform not to: the fence refuses the copy.');
     }
 
     // ----------------------------------------------------------------
@@ -112,11 +118,11 @@ class DeliveryRulesTest extends SimulatorTestCase
 
     public function test_an_order_whose_re_sends_ran_out_is_not_ended_and_counts_as_accepted(): void
     {
-        $runId = $this->aStartRanOutOfReSends();
+        $runId = $this->aWakeRanOutOfReSends();
 
-        [$start] = $this->held($runId)['orders'];
-        self::assertSame(['open', null, 500], [$this->held($runId)['state'], $start['ended'], $start['status']]);
-        self::assertNotNull($start['acceptedAt']);
+        [$wake] = $this->held($runId)['orders'];
+        self::assertSame(['open', null, 500], [$this->held($runId)['state'], $wake['ended'], $wake['status']]);
+        self::assertNotNull($wake['acceptedAt']);
         self::assertSame([], $this->tick(), 'It is not sent again by itself.');
     }
 
@@ -187,102 +193,28 @@ class DeliveryRulesTest extends SimulatorTestCase
         self::assertSame(['wake timer:1: 202'], $this->tick());
     }
 
-    public function test_a_start_whose_re_sends_ran_out_is_asked_about_after_its_use_by_time_like_any_silent_start(): void
-    {
-        $runId = $this->aStartRanOutOfReSends();
-        self::assertSame(['start_silence'], array_column($this->held($runId)['timers'], 'reason'));
-        $this->timePasses(self::WAKE_SILENCE);
-        self::assertSame([], $this->tick(), 'The wake silence ends after its use-by time: no copy could be sent any more.');
-
-        $this->timePasses(self::START_SILENCE);
-
-        self::assertSame(['inspect start_silence: 200'], $this->tick());
-        self::assertSame('lost', $this->held($runId)['state']);
-        self::assertCount(1, $this->sent(WireLog::START));
-    }
-
-    public function test_a_start_whose_re_sends_ran_out_is_asked_about_after_the_wake_silence_while_its_use_by_time_allows_and_sent_again_when_unclaimed(): void
-    {
-        $this->platform->configure(['wakeSilence' => 60]);
-        $runId = $this->aStartRanOutOfReSends();
-        $this->timePasses(59);
-        self::assertSame([], $this->tick());
-        $this->timePasses(1);
-
-        self::assertSame([['inspect unanswered_start: 200'], []], [$this->tick(), $this->tick()], 'No copy claimed it. It is sent again after a back-off.');
-        $this->timePasses(self::RESEND_DELAY);
-
-        self::assertSame([['start resend: 202'], []], [$this->tick(), $this->tick()]);
-        [$first, $again] = $this->platform->wire()->of(WireLog::START);
-        self::assertSame([500, 202, $first['fields']], [$first['status'], $again['status'], $again['fields']], 'The same start, with its run ID and its use-by time.');
-        self::assertSame($runId, $this->sent(WireLog::INSPECT)[0]['runId']);
-        self::assertSame([['unanswered', $runId]], $this->alerts());
-    }
-
-    public function test_a_start_whose_re_sends_ran_out_is_not_sent_again_when_the_answer_shows_that_a_copy_claimed_it(): void
-    {
-        $this->platform->configure(['wakeSilence' => 60]);
-        $runId = $this->aStartRanOutOfReSends();
-        $this->endpoint->showNext(null, true);
-        $this->timePasses(60);
-        $this->tick();
-
-        $this->timePasses(self::RESEND_DELAY);
-
-        self::assertSame([], $this->tick());
-        self::assertSame(['start_silence'], array_column($this->held($runId)['timers'], 'reason'), 'Only the question of rule 12 is left.');
-    }
-
-    public function test_a_start_whose_re_sends_ran_out_is_not_asked_about_after_the_wake_silence_once_a_snapshot_named_its_run(): void
-    {
-        $this->platform->configure(['wakeSilence' => 60]);
-        $runId = $this->aStartRanOutOfReSends();
-        // A copy had reached the queue all the same: a worker ran it to its first wait.
-        $this->application->report($runId, self::WORKFLOW_ID, 'suspended', Shown::suspended($runId, 1, null), [
-            'invocationId' => $this->sent(WireLog::START)[0]['invocationId'],
-            'origin' => 'platform',
-            'executedAttempt' => 1,
-            'claimed' => true,
-        ]);
-
-        $this->timePasses(60);
-
-        self::assertSame([], $this->tick());
-        self::assertSame(['periodic_read'], array_column($this->held($runId)['timers'], 'reason'));
-    }
-
-    public function test_a_start_the_endpoint_answered_202_is_not_asked_about_after_the_wake_silence(): void
-    {
-        $this->platform->configure(['wakeSilence' => 60]);
-        $runId = $this->startByThePlatform();
-
-        $this->timePasses(60);
-
-        self::assertSame([], $this->tick());
-        self::assertSame(['start_silence'], array_column($this->held($runId)['timers'], 'reason'));
-    }
-
     public function test_a_redirect_is_not_followed_and_the_message_is_sent_again(): void
     {
         $this->platform->configure(['resendDelay' => 0]);
-        $this->endpoint->answerNext('start', 302, [], ['Location' => $this->endpoint->url() . '/elsewhere']);
-        $this->startByThePlatform();
+        $this->endpoint->answerNext('wake', 302, [], ['Location' => $this->endpoint->url() . '/elsewhere']);
+        $this->runOfTheApplication(run: Shown::suspended(self::runId(), 2, time() - 1));
 
-        self::assertSame(['start resend: 202'], $this->tick());
-        self::assertSame([302, 202], array_column($this->platform->wire()->of(WireLog::START), 'status'));
+        self::assertSame([['wake timer:1: 302'], ['wake timer:1: 202']], [$this->tick(), $this->tick()]);
+        self::assertSame([302, 202], array_column($this->platform->wire()->of(WireLog::WAKE), 'status'));
     }
 
     public function test_an_endpoint_that_takes_longer_than_the_platform_allows_is_sent_the_message_again(): void
     {
         $this->platform->configure(['resendDelay' => 0, 'endpointTimeout' => 0.2]);
-        $this->endpoint->answerNext('start', 202, [], [], delay: 0.4);
-        $this->startByThePlatform();
+        $this->endpoint->answerNext('wake', 202, [], [], delay: 0.4);
+        $this->runOfTheApplication(run: Shown::suspended(self::runId(), 2, time() - 1));
+        self::assertSame(['wake timer:1: 0'], $this->tick());
         // The endpoint serves one request at a time and may still be busy with the answer that came too late:
         // the copy is given all the time it needs.
         $this->platform->configure(['endpointTimeout' => 10]);
 
-        self::assertSame(['start resend: 202'], $this->tick());
-        self::assertSame([0, 202], array_column($this->platform->wire()->of(WireLog::START), 'status'));
+        self::assertSame(['wake timer:1: 202'], $this->tick());
+        self::assertSame([0, 202], array_column($this->platform->wire()->of(WireLog::WAKE), 'status'));
     }
 
     public function test_a_404_is_followed_by_the_same_message_while_the_version_is_in_the_manifest(): void
@@ -309,10 +241,10 @@ class DeliveryRulesTest extends SimulatorTestCase
     public function test_a_400_is_never_followed_by_the_message_and_raises_an_alert(): void
     {
         $this->platform->configure(['resendDelay' => 0]);
-        $this->endpoint->answerNext('start', 400, ['code' => 'invalid_request']);
-        $this->startByThePlatform();
+        $this->endpoint->answerNext('wake', 400, ['code' => 'invalid_request']);
+        $this->runOfTheApplication(run: Shown::suspended(self::runId(), 2, time() - 1));
 
-        self::assertSame([], $this->tick());
+        self::assertSame([['wake timer:1: 400'], []], [$this->tick(), $this->tick()]);
         self::assertSame(['refused_by_endpoint'], array_column($this->platform->alerts(), 'kind'));
     }
 
@@ -567,80 +499,6 @@ class DeliveryRulesTest extends SimulatorTestCase
     // Rule 13: re-send only what can be re-sent
     // ----------------------------------------------------------------
 
-    public function test_a_start_reported_as_aborted_before_any_claim_is_sent_again_as_the_same_message(): void
-    {
-        $this->platform->configure(['resendDelay' => 0]);
-        $runId = $this->startByThePlatform();
-
-        $this->reportOfThePlatformStart($runId, 'aborted', ['code' => 'unknown_version']);
-
-        self::assertSame(['start resend: 202'], $this->tick());
-        [$first, $again] = $this->sent(WireLog::START);
-        self::assertSame($first, $again);
-    }
-
-    public function test_an_aborted_start_is_sent_again_only_after_a_back_off(): void
-    {
-        $this->platform->configure(['resendDelay' => 30]);
-        $runId = $this->startByThePlatform();
-
-        $this->reportOfThePlatformStart($runId, 'aborted', ['code' => 'unknown_version']);
-
-        self::assertSame([], $this->tick());
-        self::assertSame('resend', $this->held($runId)['timers'][0]['reason']);
-    }
-
-    public function test_a_start_an_observed_report_shows_unclaimed_and_without_a_run_is_sent_again(): void
-    {
-        $this->platform->configure(['resendDelay' => 0]);
-        $runId = $this->startByThePlatform();
-
-        $this->reportOfThePlatformStart($runId, 'observed', ['claimed' => false]);
-
-        self::assertSame(['start resend: 202'], $this->tick());
-    }
-
-    public function test_a_start_an_observed_report_shows_claimed_is_not_sent_again(): void
-    {
-        $this->platform->configure(['resendDelay' => 0]);
-        $runId = $this->startByThePlatform();
-
-        $this->reportOfThePlatformStart($runId, 'observed', ['claimed' => true]);
-
-        self::assertSame([], $this->tick());
-    }
-
-    public function test_a_start_an_inspect_shows_unclaimed_and_without_a_run_is_sent_again(): void
-    {
-        $this->platform->configure(['resendDelay' => 0]);
-        $this->aStartOfThePlatformWasAnnouncedAndStayedSilent();
-        $this->endpoint->showNext(null, false);
-
-        self::assertSame([['inspect segment_silence: 200'], ['start resend: 202']], [$this->tick(), $this->tick()]);
-    }
-
-    public function test_a_start_an_inspect_shows_claimed_and_without_a_run_is_not_sent_again(): void
-    {
-        $this->platform->configure(['resendDelay' => 0]);
-        $this->aStartOfThePlatformWasAnnouncedAndStayedSilent();
-        $this->endpoint->showNext(null, true);
-
-        self::assertSame([['inspect segment_silence: 200'], []], [$this->tick(), $this->tick()]);
-        self::assertCount(1, $this->sent(WireLog::START), 'A copy claimed the start: after the claim nothing sends it again.');
-    }
-
-    public function test_a_start_is_never_sent_again_after_its_use_by_time(): void
-    {
-        $this->platform->configure(['resendDelay' => 0]);
-        $runId = $this->startByThePlatform();
-        $this->theClockReaches($this->sent(WireLog::START)[0]['expiresAt']);
-
-        $this->reportOfThePlatformStart($runId, 'aborted', ['code' => 'unknown_version']);
-
-        self::assertSame([], $this->tick());
-        self::assertCount(1, $this->sent(WireLog::START));
-    }
-
     public function test_a_wake_reported_as_aborted_is_sent_again(): void
     {
         $this->platform->configure(['resendDelay' => 0]);
@@ -658,6 +516,25 @@ class DeliveryRulesTest extends SimulatorTestCase
         self::assertSame(['wake timer:1: 202'], $this->tick());
     }
 
+    public function test_an_aborted_wake_is_sent_again_only_after_a_back_off(): void
+    {
+        $this->platform->configure(['resendDelay' => 30]);
+        $run = Shown::suspended(self::runId(), 2, time() - 1);
+        $runId = $this->runOfTheApplication(run: $run);
+        $this->tick();
+
+        $this->application->report($runId, self::WORKFLOW_ID, 'aborted', $run, [
+            'invocationId' => $this->sent(WireLog::WAKE)[0]['invocationId'],
+            'verb' => 'wake',
+            'origin' => 'platform',
+            'code' => 'unknown_version',
+        ]);
+
+        self::assertSame([], $this->tick());
+        $this->timePasses(30);
+        self::assertSame(['wake timer:1: 202'], $this->tick());
+    }
+
     public function test_the_platform_never_sends_a_segment_the_application_issued(): void
     {
         $this->platform->configure(['resendDelay' => 0]);
@@ -668,7 +545,6 @@ class DeliveryRulesTest extends SimulatorTestCase
         $this->application->report($runId, self::WORKFLOW_ID, 'aborted', null, $segment + ['code' => 'unknown_version']);
 
         self::assertSame([], $this->tick());
-        self::assertSame([], $this->sent(WireLog::START));
     }
 
     // ----------------------------------------------------------------
@@ -752,47 +628,19 @@ class DeliveryRulesTest extends SimulatorTestCase
     }
 
     /**
-     * The endpoint gave no usable answer to a start of the platform, which allows itself no re-send here: the
+     * The endpoint gave no usable answer to a wake, which the platform allows itself no re-send of here: the
      * first copy is the last, and the alert is raised.
      *
-     * @return string the run ID of the start
+     * @return string the run ID
      */
-    protected function aStartRanOutOfReSends(): string
+    protected function aWakeRanOutOfReSends(): string
     {
         $this->platform->configure(['uncertainResends' => 0]);
-        $this->endpoint->answerNext('start', 500, ['code' => 'internal_error']);
-        $runId = $this->startByThePlatform();
+        $runId = $this->aWakeIsDueThatTheEndpointAnswersWith(Shown::suspended(self::runId(), 2, time() - 1), [500]);
+        $this->tick();
 
         self::assertSame([['unanswered', $runId]], $this->alerts());
 
         return $runId;
-    }
-
-    /**
-     * A worker announced the start the platform sent, and the lease it announced ran out with no report.
-     */
-    protected function aStartOfThePlatformWasAnnouncedAndStayedSilent(): void
-    {
-        $runId = $this->startByThePlatform();
-
-        self::assertSame(200, $this->application->announce($runId, self::WORKFLOW_ID, [
-            'invocationId' => $this->sent(WireLog::START)[0]['invocationId'],
-            'origin' => 'platform',
-            'leaseSeconds' => 1,
-            'at' => time() - 1,
-        ]));
-    }
-
-    /**
-     * A worker reports the start the platform sent, with a snapshot that shows no run.
-     *
-     * @param array<string, mixed> $fields the code and the claim the report carries
-     */
-    protected function reportOfThePlatformStart(string $runId, string $outcome, array $fields): void
-    {
-        self::assertSame(200, $this->application->report($runId, self::WORKFLOW_ID, $outcome, null, $fields + [
-            'invocationId' => $this->sent(WireLog::START)[0]['invocationId'],
-            'origin' => 'platform',
-        ]));
     }
 }

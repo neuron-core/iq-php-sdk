@@ -37,7 +37,7 @@ class LostLedgerTest extends IQTestCase
         $start = Invocation::fromArray([
             'invocationId' => 'inv_start',
             'verb' => Verb::Start->value,
-            'origin' => Origin::PLATFORM,
+            'origin' => Origin::APPLICATION,
             'definition' => 'flaky',
             'workflowId' => self::WORKFLOW_ID,
             'runId' => '1-0192f3a8-7c1e-7d3a-9b1c-2f4e6a8c0d12',

@@ -26,10 +26,7 @@ abstract class SimulatorTestCase extends EndToEndTestCase
 
     protected const WORKFLOW_ID = 'order:42';
 
-    /** Seconds the platform gives a start, from the 600 to 3600 of the Durations table of appendix B. */
-    protected const START_LIFETIME = 900;
-
-    /** The start silence of that table: a start still open this long after its use-by time is asked about. */
+    /** The start silence of section 7.7: a run never announced and never named is asked about this long after its last report. */
     protected const START_SILENCE = 300;
 
     /** The wake silence: a wake answered 202 and not announced within this time is asked about. */
@@ -108,19 +105,6 @@ abstract class SimulatorTestCase extends EndToEndTestCase
             static fn (array $sent): string => "{$sent['action']} {$sent['reason']}: {$sent['status']}",
             $this->platform->tick(),
         );
-    }
-
-    /**
-     * A trigger fires and the start of the platform leaves, answered 202 unless the test scripted otherwise.
-     *
-     * @return string the run ID the platform minted
-     */
-    protected function startByThePlatform(string $workflowId = self::WORKFLOW_ID): string
-    {
-        $runId = $this->platform->fire(self::DEFINITION, $workflowId)['runId'];
-        $this->platform->tick();
-
-        return $runId;
     }
 
     /**

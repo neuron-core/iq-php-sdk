@@ -14,9 +14,10 @@ use function max;
 use function min;
 
 /**
- * What the platform holds for each run: its identifiers, the newest snapshot
- * that named it and how it ended. The application's store is the truth: this
- * is a copy, replaced by rule 6 and closed by rule 7 of appendix B.
+ * What the platform holds for each run the application started: its
+ * identifiers, the newest snapshot that named it and how it ended. The
+ * application's store is the truth: this is a copy, replaced by rule 6 and
+ * closed by rule 7 of appendix B.
  */
 final class Runs
 {
@@ -29,7 +30,7 @@ final class Runs
     /** "Ended, outcome unknown": the run left its workflow ID and no report said how. */
     public const ENDED_UNKNOWN = 'ended_unknown';
 
-    /** A start that travelled through a queue, that no copy claimed and none can claim any more. */
+    /** A start that travelled through the application's queue, that no copy claimed and none can claim any more. */
     public const LOST = 'lost';
 
     /** A start that was refused, rejected or aborted after its claim: it never runs under that run ID. */
@@ -82,41 +83,16 @@ final class Runs
     }
 
     /**
-     * A run whose start the platform issues itself (rules 1, 3 and 4).
-     *
-     * @param string|null $firing the firing of the trigger, when the operator names it
-     * @return array<string, mixed>
-     */
-    public function issue(string $runId, string $workflowId, string $definition, ?string $firing, float $now): array
-    {
-        $this->database->write(
-            'INSERT INTO runs (run_id, workflow_id, definition, origin, firing, opened_at) VALUES (?, ?, ?, ?, ?, ?)',
-            [$runId, $workflowId, $definition, 'platform', $firing, $now],
-        );
-
-        return (array) $this->find($runId);
-    }
-
-    /**
-     * @return array<string, mixed>|null the run a firing already started
-     */
-    public function ofFiring(string $firing): ?array
-    {
-        return $this->database->row('SELECT * FROM runs WHERE firing = ?', [$firing]);
-    }
-
-    /**
-     * Rules 3 and 15: a run the platform did not start is accepted, with the definition of the first
-     * announcement or report whose run ID is that run, or of the snapshot it was first seen in. What a later
-     * message says of it changes nothing.
+     * Rules 3 and 15: a run is accepted with the definition of the first announcement or report whose run ID
+     * is that run, or of the snapshot it was first seen in. What a later message says of it changes nothing.
      *
      * @return array<string, mixed>
      */
     public function heardOf(string $runId, string $workflowId, string $definition, float $now): array
     {
         $this->database->write(
-            'INSERT OR IGNORE INTO runs (run_id, workflow_id, definition, origin, opened_at) VALUES (?, ?, ?, ?, ?)',
-            [$runId, $workflowId, $definition, 'application', $now],
+            'INSERT OR IGNORE INTO runs (run_id, workflow_id, definition, opened_at) VALUES (?, ?, ?, ?)',
+            [$runId, $workflowId, $definition, $now],
         );
 
         return (array) $this->find($runId);
@@ -235,27 +211,26 @@ final class Runs
      * Rule 7. A completion always counts. Anything else closes only a run that is open.
      *
      * @param int $at the application's clock at the observation that closes the run
-     * @param string|null $code shown to an operator for a start that is spent
      */
-    public function close(string $runId, string $as, int $at, ?string $code = null): void
+    public function close(string $runId, string $as, int $at): void
     {
         $this->database->write(
-            'UPDATE runs SET closed_as = ?, closed_at = ?, code = ?, abandon = NULL, undecided_until = NULL, unread_at = NULL '
+            'UPDATE runs SET closed_as = ?, closed_at = ?, abandon = NULL, undecided_until = NULL, unread_at = NULL '
             . 'WHERE run_id = ? AND (closed_as IS NULL OR ? = ?)',
-            [$as, $at, $code, $runId, $as, self::COMPLETED],
+            [$as, $at, $runId, $as, self::COMPLETED],
         );
     }
 
     /**
-     * Rule 7: an announcement with a later "at" opens again a run the application started that is known from
-     * its announcement alone and was closed as "ended, outcome unknown". It opens no other run: a second copy
-     * of a start or of a wake posts its announcement before it is refused.
+     * Rule 7: an announcement with a later "at" opens again a run that is known from its announcement alone
+     * and was closed as "ended, outcome unknown". It opens no other run: a second copy of a start or of a
+     * wake posts its announcement before it is refused.
      *
      * @param array<string, mixed> $run
      */
     public function reopenForAnnouncement(array $run, int $at): void
     {
-        $knownFromItsAnnouncementAlone = $run['origin'] === 'application' && $run['seen_at'] === null;
+        $knownFromItsAnnouncementAlone = $run['seen_at'] === null;
 
         if ($knownFromItsAnnouncementAlone && $run['closed_as'] === self::ENDED_UNKNOWN && $at > $run['closed_at']) {
             $this->update($run['run_id'], ['closed_as' => null, 'closed_at' => null]);
@@ -296,7 +271,6 @@ final class Runs
         $fields = [
             'closed_as' => null,
             'closed_at' => null,
-            'code' => null,
             'seen_at' => max((int) $held['seen_at'], $at),
             'shown_definition' => $shown['definition'],
         ];

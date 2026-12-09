@@ -45,7 +45,7 @@ class DeadRunTest extends EndpointTestCase
             static fn (): Workflow => new BusyWorkflow($executions, $outlivesItsLease),
             leaseTimeout: 1,
         );
-        $this->deliver($this->start());
+        $this->queueStart();
 
         [$silent] = $this->work();
 

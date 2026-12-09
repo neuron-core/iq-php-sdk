@@ -32,11 +32,11 @@ use const JSON_THROW_ON_ERROR;
 /**
  * Step 2 of the endpoint: the Standard Webhooks signature of a request, and
  * the one answer to everything that does not verify. Each refused request is
- * a start the platform could have sent: accepted, it would be in the queue.
+ * a wake the platform could have sent: accepted, it would be in the queue.
  */
 class SignatureTest extends RequestTestCase
 {
-    protected const START_ID = 'inv_start';
+    protected const WAKE_ID = 'inv_wake_1';
 
     protected const STRANGER_KEY = 'a key the platform never held';
 
@@ -48,12 +48,12 @@ class SignatureTest extends RequestTestCase
     }
 
     #[DataProvider('backends')]
-    public function test_a_start_the_platform_signed_is_queued(string $backend): void
+    public function test_a_wake_the_platform_signed_is_queued(string $backend): void
     {
         $this->shop($backend);
-        $body = self::encode($this->start());
+        $body = self::encode($this->wake(1));
 
-        $answer = $this->post($body, $this->signed($body, self::START_ID));
+        $answer = $this->post($body, $this->signed($body, self::WAKE_ID));
 
         self::assertSame([202, 1], [$answer->statusCode, $this->done()['messages queued']]);
     }
@@ -62,9 +62,9 @@ class SignatureTest extends RequestTestCase
     public function test_a_request_that_lacks_a_header_of_the_signature_is_answered_401_and_does_nothing(string $backend, Closure $strip): void
     {
         $this->shop($backend);
-        $body = self::encode($this->start());
+        $body = self::encode($this->wake(1));
 
-        $answer = $this->post($body, $strip($this->signed($body, self::START_ID)));
+        $answer = $this->post($body, $strip($this->signed($body, self::WAKE_ID)));
 
         self::assertSame(self::INVALID_SIGNATURE, self::statusAndBody($answer));
         $this->assertNothingWasDone();
@@ -74,9 +74,9 @@ class SignatureTest extends RequestTestCase
     public function test_a_signature_that_does_not_cover_what_was_received_is_answered_401_and_does_nothing(string $backend, Closure $forge): void
     {
         $this->shop($backend);
-        $body = self::encode($this->start());
+        $body = self::encode($this->wake(1));
 
-        $answer = $this->post($body, $forge($this->signed($body, self::START_ID), $body, $this->platformKey()));
+        $answer = $this->post($body, $forge($this->signed($body, self::WAKE_ID), $body, $this->platformKey()));
 
         self::assertSame(self::INVALID_SIGNATURE, self::statusAndBody($answer));
         $this->assertNothingWasDone();
@@ -88,7 +88,7 @@ class SignatureTest extends RequestTestCase
         $answer = $this->atOneInstant(function (int $now) use ($backend, $secondsFromNow): HttpResponse {
             $this->shop($backend);
 
-            return $this->deliver($this->start(), $now + $secondsFromNow);
+            return $this->deliver($this->wake(1), $now + $secondsFromNow);
         });
 
         self::assertSame(202, $answer->statusCode);
@@ -100,7 +100,7 @@ class SignatureTest extends RequestTestCase
         $answer = $this->atOneInstant(function (int $now) use ($backend, $secondsFromNow): HttpResponse {
             $this->shop($backend);
 
-            return $this->deliver($this->start(), $now + $secondsFromNow);
+            return $this->deliver($this->wake(1), $now + $secondsFromNow);
         });
 
         self::assertSame(self::INVALID_SIGNATURE, self::statusAndBody($answer));
@@ -111,14 +111,14 @@ class SignatureTest extends RequestTestCase
     public function test_a_timestamp_that_is_not_a_number_of_seconds_is_answered_401_and_does_nothing(string $backend, Closure $write): void
     {
         $this->shop($backend);
-        $body = self::encode($this->start());
+        $body = self::encode($this->wake(1));
         $timestamp = $write(time());
 
         $answer = $this->post($body, [
-            'webhook-id' => self::START_ID,
+            'webhook-id' => self::WAKE_ID,
             'webhook-timestamp' => $timestamp,
             // Signed over the header as it is sent: only the timestamp is wrong.
-            'webhook-signature' => self::signature($this->platformKey(), self::START_ID, $timestamp, $body),
+            'webhook-signature' => self::signature($this->platformKey(), self::WAKE_ID, $timestamp, $body),
         ]);
 
         self::assertSame(self::INVALID_SIGNATURE, self::statusAndBody($answer));
@@ -129,14 +129,14 @@ class SignatureTest extends RequestTestCase
     public function test_a_timestamp_that_is_not_a_number_of_seconds_is_not_read_as_the_instant_it_resembles(string $backend, Closure $write): void
     {
         $this->shop($backend);
-        $body = self::encode($this->start());
+        $body = self::encode($this->wake(1));
         $now = time();
 
         $answer = $this->post($body, [
-            'webhook-id' => self::START_ID,
+            'webhook-id' => self::WAKE_ID,
             'webhook-timestamp' => $write($now),
             // Signed over the instant a forgiving reader would take the header for.
-            'webhook-signature' => self::signature($this->platformKey(), self::START_ID, (string) $now, $body),
+            'webhook-signature' => self::signature($this->platformKey(), self::WAKE_ID, (string) $now, $body),
         ]);
 
         self::assertSame(self::INVALID_SIGNATURE, self::statusAndBody($answer));
@@ -158,8 +158,8 @@ class SignatureTest extends RequestTestCase
     public function test_a_signature_header_that_holds_no_v1_signature_is_answered_401_and_does_nothing(string $backend, Closure $rewrite): void
     {
         $this->shop($backend);
-        $body = self::encode($this->start());
-        $headers = $this->signed($body, self::START_ID);
+        $body = self::encode($this->wake(1));
+        $headers = $this->signed($body, self::WAKE_ID);
 
         $answer = $this->post($body, ['webhook-signature' => $rewrite(substr($headers['webhook-signature'], strlen('v1,')))] + $headers);
 
@@ -171,8 +171,8 @@ class SignatureTest extends RequestTestCase
     public function test_one_valid_signature_among_several_in_one_header_value_is_enough(string $backend, int $place): void
     {
         $this->shop($backend);
-        $body = self::encode($this->start());
-        $headers = $this->signed($body, self::START_ID);
+        $body = self::encode($this->wake(1));
+        $headers = $this->signed($body, self::WAKE_ID);
         $signatures = $this->signaturesOfOtherKeys($body, $headers['webhook-timestamp']);
         $signatures[$place] = $headers['webhook-signature'];
 
@@ -185,8 +185,8 @@ class SignatureTest extends RequestTestCase
     public function test_several_signatures_in_one_header_value_none_of_them_valid_are_answered_401_and_do_nothing(string $backend): void
     {
         $this->shop($backend);
-        $body = self::encode($this->start());
-        $headers = $this->signed($body, self::START_ID);
+        $body = self::encode($this->wake(1));
+        $headers = $this->signed($body, self::WAKE_ID);
 
         $answer = $this->post($body, ['webhook-signature' => implode(' ', $this->signaturesOfOtherKeys($body, $headers['webhook-timestamp']))] + $headers);
 
@@ -198,8 +198,8 @@ class SignatureTest extends RequestTestCase
     public function test_one_valid_signature_among_several_values_of_the_header_is_enough(string $backend, int $place): void
     {
         $this->shop($backend);
-        $body = self::encode($this->start());
-        $headers = $this->signed($body, self::START_ID);
+        $body = self::encode($this->wake(1));
+        $headers = $this->signed($body, self::WAKE_ID);
         $signatures = $this->signaturesOfOtherKeys($body, $headers['webhook-timestamp']);
         $signatures[$place] = $headers['webhook-signature'];
 
@@ -212,8 +212,8 @@ class SignatureTest extends RequestTestCase
     public function test_several_values_of_the_header_none_of_them_valid_are_answered_401_and_do_nothing(string $backend): void
     {
         $this->shop($backend);
-        $body = self::encode($this->start());
-        $headers = $this->signed($body, self::START_ID);
+        $body = self::encode($this->wake(1));
+        $headers = $this->signed($body, self::WAKE_ID);
 
         $answer = $this->post($body, ['webhook-signature' => $this->signaturesOfOtherKeys($body, $headers['webhook-timestamp'])] + $headers);
 
@@ -228,9 +228,9 @@ class SignatureTest extends RequestTestCase
         $timestamp = (string) time();
 
         $answer = $this->post($body, [
-            'webhook-id' => self::START_ID,
+            'webhook-id' => self::WAKE_ID,
             'webhook-timestamp' => $timestamp,
-            'webhook-signature' => self::signature(self::STRANGER_KEY, self::START_ID, $timestamp, $body),
+            'webhook-signature' => self::signature(self::STRANGER_KEY, self::WAKE_ID, $timestamp, $body),
         ]);
 
         self::assertSame(self::INVALID_SIGNATURE, self::statusAndBody($answer));
@@ -241,13 +241,13 @@ class SignatureTest extends RequestTestCase
     public function test_every_signature_problem_gets_the_same_answer(string $backend): void
     {
         $this->shop($backend);
-        $body = self::encode($this->start());
-        $signed = $this->signed($body, self::START_ID);
-        $stale = $this->signed($body, self::START_ID, time() - 86400);
+        $body = self::encode($this->wake(1));
+        $signed = $this->signed($body, self::WAKE_ID);
+        $stale = $this->signed($body, self::WAKE_ID, time() - 86400);
         $problems = [
             'no header' => $this->post($body, []),
             'no signature' => $this->post($body, ['webhook-signature' => ''] + $signed),
-            'a signature of another key' => $this->post($body, ['webhook-signature' => self::signature(self::STRANGER_KEY, self::START_ID, $signed['webhook-timestamp'], $body)] + $signed),
+            'a signature of another key' => $this->post($body, ['webhook-signature' => self::signature(self::STRANGER_KEY, self::WAKE_ID, $signed['webhook-timestamp'], $body)] + $signed),
             'an altered body' => $this->post($body . ' ', $signed),
             'a timestamp out of the window' => $this->post($body, $stale),
             'a timestamp that is not a number' => $this->post($body, ['webhook-timestamp' => 'now'] + $signed),
@@ -285,7 +285,7 @@ class SignatureTest extends RequestTestCase
         return self::onEveryBackend([
             'a ping' => [self::PING],
             'an inspect' => [self::encode(['verb' => 'inspect', 'definition' => self::DEFINITION, 'workflowId' => self::WORKFLOW_ID])],
-            'an abandon' => [self::encode(['verb' => 'abandon', 'definition' => self::DEFINITION, 'workflowId' => self::WORKFLOW_ID, 'runId' => self::RUN_ID])],
+            'an abandon' => [self::encode(['verb' => 'abandon', 'definition' => self::DEFINITION, 'workflowId' => self::WORKFLOW_ID, 'runId' => self::RUN_ID, 'attempt' => 1])],
         ]);
     }
 
@@ -433,12 +433,12 @@ class SignatureTest extends RequestTestCase
      */
     public static function bodiesAStrangerSends(): array
     {
-        $start = ['verb' => 'start', 'invocationId' => self::START_ID, 'workflowId' => self::WORKFLOW_ID, 'runId' => self::RUN_ID, 'expiresAt' => 1];
+        $wake = ['verb' => 'wake', 'invocationId' => self::WAKE_ID, 'workflowId' => self::WORKFLOW_ID, 'runId' => self::RUN_ID, 'attempt' => 1];
 
         return self::onEveryBackend([
-            'a start' => [self::encode($start + ['definition' => self::DEFINITION])],
-            'a start of a definition this deployment lacks' => [self::encode($start + ['definition' => 'nightly-reconciliation'])],
-            'an abandon' => [self::encode(['verb' => 'abandon', 'definition' => self::DEFINITION, 'workflowId' => self::WORKFLOW_ID, 'runId' => self::RUN_ID])],
+            'a wake' => [self::encode($wake + ['definition' => self::DEFINITION])],
+            'a wake of a definition this deployment lacks' => [self::encode($wake + ['definition' => 'nightly-reconciliation'])],
+            'an abandon' => [self::encode(['verb' => 'abandon', 'definition' => self::DEFINITION, 'workflowId' => self::WORKFLOW_ID, 'runId' => self::RUN_ID, 'attempt' => 1])],
             'an inspect' => [self::encode(['verb' => 'inspect', 'definition' => self::DEFINITION, 'workflowId' => self::WORKFLOW_ID])],
             'a ping' => [self::PING],
             'another protocol' => ['{"protocol":2,"verb":"ping"}'],
@@ -456,7 +456,7 @@ class SignatureTest extends RequestTestCase
     protected function signaturesOfOtherKeys(string $body, string $timestamp): array
     {
         return array_map(
-            static fn (string $key): string => self::signature($key, self::START_ID, $timestamp, $body),
+            static fn (string $key): string => self::signature($key, self::WAKE_ID, $timestamp, $body),
             ['a key retired last month', 'a key retired last week', 'a key not yet rolled out'],
         );
     }

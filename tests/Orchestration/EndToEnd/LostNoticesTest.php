@@ -12,7 +12,6 @@ use NeuronCore\IQ\Tests\Support\ExampleApp\SpoolDispatcher;
 
 use function array_column;
 use function array_filter;
-use function array_map;
 use function array_values;
 use function count;
 
@@ -46,41 +45,9 @@ class LostNoticesTest extends FailureTableTestCase
         self::assertNotSame($runId, $refused['runId'], 'The report is about the start that was refused.');
         self::assertSame([$runId, Shop::DEFINITION, 'suspended'], [$refused['run']['runId'], $refused['run']['definition'], $refused['run']['status']]);
         self::assertSame([], $this->recordedNoticesOf($runId, except: $wake['fields']['invocationId']), 'Until its wake ran, the platform had seen the run in that snapshot alone.');
-        self::assertSame([Shop::DEFINITION, 'application'], [$shipped['definition'], $shipped['origin']]);
+        self::assertSame(Shop::DEFINITION, $shipped['definition']);
         self::assertSame([202, Shop::DEFINITION, $runId, 2], [$wake['status'], $wake['fields']['definition'], $wake['fields']['runId'], $wake['fields']['attempt']]);
         self::assertSame('spent', $this->platform->run($refused['runId'])['state']);
-        $this->assertNodeBodiesFinished(self::ORDER, awaitPayment: 1, ship: 1);
-        self::assertSame([], $this->platform->alerts());
-    }
-
-    /**
-     * The same run, seen this time in the answer to an abandon. The platform issued a start for the order and
-     * the queue lost it; the shop then started the order itself. An operator abandons the run of the lost
-     * start: the endpoint answers 409 and shows the run that holds the workflow ID.
-     */
-    public function test_a_run_seen_only_in_the_answer_to_an_abandon_is_adopted_and_its_timer_fires(): void
-    {
-        $lost = $this->fire(self::ORDER);
-        $this->platform->tick();
-        $this->shop->queue()->move(SpoolDispatcher::SEGMENTS, self::LOST);
-        $runId = $this->theOrderSleepsAndThePlatformNeverHeardOfIt();
-        self::assertSame([$lost], array_column($this->platform->runsOf(self::workflowIdOf(self::ORDER)), 'runId'));
-
-        $this->platform->abandon($lost);
-        $sent = $this->platform->tick();
-        $adopted = $this->platform->run($runId);
-        $shipped = $this->awaitClosed($runId, 'completed');
-
-        [$abandon] = $this->crossed(WireLog::ABANDON, self::ORDER);
-        [$wake] = $this->crossed(WireLog::WAKE, self::ORDER);
-        self::assertSame([['abandon', 409]], array_map(static fn (array $message): array => [$message['action'], $message['status']], $sent), 'The platform had sent nothing else when it held the run.');
-        self::assertSame([409, 'stale_run', true], [$abandon['status'], $abandon['answer']['code'], $abandon['answer']['claimed']]);
-        self::assertSame([$runId, Shop::DEFINITION, 'suspended'], [$abandon['answer']['run']['runId'], $abandon['answer']['run']['definition'], $abandon['answer']['run']['status']]);
-        self::assertSame([Shop::DEFINITION, 'application', 'open', ['wake']], [$adopted['definition'], $adopted['origin'], $adopted['state'], array_column($adopted['timers'], 'action')]);
-        self::assertSame([], $this->recordedNoticesOf($runId, except: $wake['fields']['invocationId']), 'Until its wake ran, the platform had recorded no notice of the run.');
-        self::assertSame([Shop::DEFINITION, 'application'], [$shipped['definition'], $shipped['origin']]);
-        self::assertSame([202, Shop::DEFINITION, $runId, 2], [$wake['status'], $wake['fields']['definition'], $wake['fields']['runId'], $wake['fields']['attempt']]);
-        self::assertSame('ended_unknown', $this->platform->run($lost)['state'], 'The answer says that the lost start is claimed, and not by whom.');
         $this->assertNodeBodiesFinished(self::ORDER, awaitPayment: 1, ship: 1);
         self::assertSame([], $this->platform->alerts());
     }

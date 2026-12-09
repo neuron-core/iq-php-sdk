@@ -7,8 +7,13 @@ namespace NeuronCore\IQ\Tests\Support\Endpoint;
 use NeuronAI\HttpClient\HttpResponse;
 use NeuronAI\Workflow\Persistence\PersistenceInterface;
 use NeuronCore\IQ\IQException;
+use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\Orchestration\Report;
+use NeuronCore\IQ\Orchestration\Runtime\LocalSegment;
+use NeuronCore\IQ\Orchestration\Runtime\Origin;
 use NeuronCore\IQ\Orchestration\Runtime\Signature;
+use NeuronCore\IQ\Orchestration\Verb;
+use NeuronCore\IQ\Testing\FakeDispatcher;
 use NeuronCore\IQ\Tests\Stub\Runner\InterceptedPersistence;
 use NeuronCore\IQ\Tests\Stub\Runner\StoreUnavailable;
 use NeuronCore\IQ\Tests\Support\IQTestCase;
@@ -75,21 +80,33 @@ abstract class EndpointTestCase extends IQTestCase
     }
 
     /**
-     * A start the platform sends: it can be used for a quarter of an hour.
+     * A start the application dispatched, put in the queue as dispatch() puts it: it can be used for the hour every
+     * queued start gets.
      *
-     * @param array<string, mixed> $fields the fields that differ
-     * @return array<string, mixed>
+     * @param string|null $runId null: the run ID of the test
      */
-    protected function start(array $fields = []): array
+    protected function queueStart(?string $runId = null, string $invocationId = 'inv_start'): Invocation
     {
-        return $fields + [
-            'verb' => 'start',
-            'invocationId' => 'inv_start',
-            'definition' => static::DEFINITION,
-            'workflowId' => static::WORKFLOW_ID,
-            'runId' => static::RUN_ID,
-            'expiresAt' => time() + 900,
-        ];
+        $start = new Invocation(
+            $invocationId,
+            Verb::Start,
+            Origin::APPLICATION,
+            static::DEFINITION,
+            static::WORKFLOW_ID,
+            $runId ?? static::RUN_ID,
+            expiresAt: time() + LocalSegment::START_LIFETIME,
+        );
+        $this->applicationQueue()->dispatch($start);
+
+        return $start;
+    }
+
+    /**
+     * The queue of the application: where the endpoint puts a wake, and dispatch() a start.
+     */
+    protected function applicationQueue(): FakeDispatcher
+    {
+        return $this->bench->dispatcher;
     }
 
     /**
@@ -119,13 +136,12 @@ abstract class EndpointTestCase extends IQTestCase
     }
 
     /**
-     * @param int|null $attempt null: the platform has heard nothing of the run
+     * @param int $attempt the attempt a snapshot showed: by default the one a start executes under
      * @return array<string, mixed>
      */
-    protected function abandon(string $runId = self::RUN_ID, ?int $attempt = null): array
+    protected function abandon(string $runId = self::RUN_ID, int $attempt = 1): array
     {
-        return ['verb' => 'abandon', 'definition' => static::DEFINITION, 'workflowId' => static::WORKFLOW_ID, 'runId' => $runId]
-            + ($attempt === null ? [] : ['attempt' => $attempt]);
+        return ['verb' => 'abandon', 'definition' => static::DEFINITION, 'workflowId' => static::WORKFLOW_ID, 'runId' => $runId, 'attempt' => $attempt];
     }
 
     /**

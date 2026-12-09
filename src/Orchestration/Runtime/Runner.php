@@ -181,7 +181,7 @@ final class Runner
 
             return null;
         } catch (Throwable $undispatched) {
-            // The platform already knows a segment it ordered. It would never find one of the application's own.
+            // The platform already knows a wake it ordered. It would never find a segment of the application's own.
             return $invocation->origin === Origin::PLATFORM ? null : $undispatched;
         }
     }
@@ -302,9 +302,9 @@ final class Runner
     }
 
     /**
-     * The platform sends its own aborted invocation again; nobody does that for
-     * one the application issued, so its worker is told. A start that was
-     * already claimed is the exception: it cannot run again.
+     * The platform sends its own aborted wake again; nobody does that for an
+     * invocation the application issued, so its worker is told. A start that
+     * was already claimed is the exception: it cannot run again.
      *
      * @throws IQException
      */

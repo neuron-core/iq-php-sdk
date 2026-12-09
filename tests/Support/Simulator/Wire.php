@@ -34,7 +34,7 @@ final class Wire
 
     /**
      * @param string $direction RECEIVED from the application, or SENT to its endpoint
-     * @param string $message sync, announcement, report, start, wake, inspect, abandon or ping
+     * @param string $message sync, announcement, report, wake, inspect, abandon or ping
      * @param string $target the path the application called, or the URL the platform called
      * @param array<string, string> $headers
      * @param array<string, string> $answerHeaders

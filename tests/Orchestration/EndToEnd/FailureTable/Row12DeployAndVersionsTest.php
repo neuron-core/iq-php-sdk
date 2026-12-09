@@ -10,6 +10,7 @@ use NeuronCore\IQ\Tests\Support\EndToEnd\WireLog;
 use NeuronCore\IQ\Tests\Support\ExampleApp\AwaitPaymentNode;
 use NeuronCore\IQ\Tests\Support\ExampleApp\Shop;
 use NeuronCore\IQ\Tests\Support\ExampleApp\SpoolDispatcher;
+use NeuronCore\IQ\Orchestration\Verb;
 
 use function array_column;
 use function array_unique;
@@ -20,10 +21,11 @@ use const JSON_THROW_ON_ERROR;
 
 /**
  * Row 12 of section 7 of the design: a deploy removes or has not yet
- * delivered a version. The endpoint answers 404, or an old worker reports
- * "aborted"; both are sent again while the version is in the manifest, and a
- * version that left the manifest is never invoked: runs meet the code they
- * were started on.
+ * delivered a version. An old worker reports a start "aborted" and leaves it
+ * for the queue to try again; the endpoint answers a wake 404, and the
+ * platform sends it again while the version is in the manifest. A version
+ * that left the manifest is never invoked: runs meet the code they were
+ * started on.
  */
 class Row12DeployAndVersionsTest extends FailureTableTestCase
 {
@@ -34,29 +36,29 @@ class Row12DeployAndVersionsTest extends FailureTableTestCase
 
     protected const SECOND_VERSION_ONLY = ['SHOP_VERSIONS' => '2'];
 
-    public function test_a_start_for_a_version_the_deploy_has_not_delivered_yet_is_sent_again_until_the_new_code_runs_it(): void
+    public function test_a_start_for_a_version_an_old_worker_lacks_is_left_for_later_until_the_new_code_runs_it(): void
     {
-        // The sync of the release published version 2 before the web tier and the workers were restarted.
+        // The sync of the release published version 2, and the web tier runs the new code before the workers do.
         self::assertSame(0, $this->shop->sync(self::BOTH_VERSIONS)['exitCode']);
-        $oldWorker = $this->startWorkers();
-        $runId = $this->fire(self::ORDER);
-        $this->await('the old endpoint refused the start', fn (): bool => $this->crossed(WireLog::START, self::ORDER) !== []);
-
         $this->shop->stopServing();
         $this->shop->serve(self::BOTH_VERSIONS);
+        $oldWorker = $this->startWorkers();
+        $runId = $this->checkout(self::ORDER);
         $aborted = $this->awaitReport(self::ORDER, 'aborted');
+        [$leftForLater] = $this->await('the old worker left the start for later', fn (): array|false => $this->shop->queue()->waiting(SpoolDispatcher::SEGMENTS . ':later') ?: false);
+
         $oldWorker->stop();
         $this->shop->startWorker(SpoolDispatcher::SEGMENTS, self::BOTH_VERSIONS);
+        $this->shop->retryLater();
         $this->awaitWait($runId, 'wait_for_event');
 
-        $starts = $this->crossed(WireLog::START, self::ORDER);
+        [$queued] = $this->carried(self::ORDER, Verb::Start);
         [$ran] = $this->reports(self::ORDER, 'suspended');
-        self::assertStringStartsWith('2-', $runId, 'The platform mints a start with the current version.');
-        self::assertSame([404, 'unknown_version'], [$starts[0]['status'], $starts[0]['answer']['code']]);
-        self::assertSame(202, $starts[count($starts) - 1]['status']);
-        self::assertCount(1, array_unique(array_column($starts, 'body')), 'Every re-send is the same start, with the same use-by time.');
+        self::assertStringStartsWith('2-', $runId, 'The new code mints a start with the current version.');
         self::assertSame(['unknown_version', null, null, null], [$aborted['code'], $aborted['errorClass'], $aborted['claimed'], $aborted['run']]);
+        self::assertSame($queued->runId, json_decode($leftForLater, true, flags: JSON_THROW_ON_ERROR)['runId'], 'The queue tries the same start again.');
         self::assertSame(['start', 1, true], [$ran['verb'], $ran['executedAttempt'], $ran['claimed']]);
+        self::assertSame([[], []], [$this->crossed(WireLog::WAKE, self::ORDER), $this->crossed(WireLog::INSPECT, self::ORDER)], 'The platform sends nothing.');
         self::assertSame(1, $this->shop->nodeRuns->timesEntered(AwaitPaymentNode::class, self::ORDER));
         $this->assertThePlatformHoldsTheStoredRun(self::ORDER, $runId);
         self::assertSame([], $this->platform->alerts());

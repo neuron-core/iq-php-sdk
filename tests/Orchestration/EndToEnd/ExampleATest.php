@@ -51,18 +51,15 @@ use const JSON_UNESCAPED_SLASHES;
  * its payment webhook on a web server, its workers in processes of their own,
  * SQLite as its workflow store and as its queue.
  *
- * Four orders are played at once, and each test checks one thing about what
+ * Three orders are played at once, and each test checks one thing about what
  * happened:
  *
- *   A1001  the platform starts it
  *   B1002  the checkout of the shop starts it, on the queue
  *   C1003  the checkout of the shop starts it, with its first segment run in the request
- *   D1004  the platform starts it, and its shipment fails once before it ships
+ *   D1004  the checkout of the shop starts it, on the queue, and its shipment fails once before it ships
  */
 class ExampleATest extends EndToEndTestCase
 {
-    protected const STARTED_BY_THE_PLATFORM = 'A1001';
-
     protected const CHECKED_OUT_ON_THE_QUEUE = 'B1002';
 
     protected const CHECKED_OUT_IN_PLACE = 'C1003';
@@ -70,7 +67,6 @@ class ExampleATest extends EndToEndTestCase
     protected const SHIPMENT_FAILS_ONCE = 'D1004';
 
     protected const ORDERS = [
-        self::STARTED_BY_THE_PLATFORM,
         self::CHECKED_OUT_ON_THE_QUEUE,
         self::CHECKED_OUT_IN_PLACE,
         self::SHIPMENT_FAILS_ONCE,
@@ -106,12 +102,6 @@ class ExampleATest extends EndToEndTestCase
 
     /** @var array<string, mixed> what the platform held after the sync */
     protected static array $manifest;
-
-    /** @var array<string, array<string, mixed>> what the platform answered when a trigger fired, by order */
-    protected static array $fired = [];
-
-    /** @var array<string, mixed> what the platform answered when the firing of the first order was named a second time */
-    protected static array $firedAgain;
 
     /** @var array<string, array{status: int, body: array<string, mixed>}> what the checkout answered, by order */
     protected static array $checkouts = [];
@@ -167,7 +157,7 @@ class ExampleATest extends EndToEndTestCase
 
         self::$deployment = null;
         self::$stoppedBy = null;
-        self::$fired = self::$checkouts = self::$payments = self::$sentAroundTheTimers = self::$seen = self::$stored = [];
+        self::$checkouts = self::$payments = self::$sentAroundTheTimers = self::$seen = self::$stored = [];
     }
 
     /**
@@ -176,7 +166,6 @@ class ExampleATest extends EndToEndTestCase
     public static function orders(): array
     {
         return [
-            'the order the platform starts' => [self::STARTED_BY_THE_PLATFORM],
             'the order checked out on the queue' => [self::CHECKED_OUT_ON_THE_QUEUE],
             'the order checked out in place' => [self::CHECKED_OUT_IN_PLACE],
             'the order whose shipment fails once' => [self::SHIPMENT_FAILS_ONCE],
@@ -191,17 +180,6 @@ class ExampleATest extends EndToEndTestCase
         return [
             'on the queue' => [self::CHECKED_OUT_ON_THE_QUEUE],
             'in place' => [self::CHECKED_OUT_IN_PLACE],
-        ];
-    }
-
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function ordersOfThePlatform(): array
-    {
-        return [
-            'the order that ships at once' => [self::STARTED_BY_THE_PLATFORM],
-            'the order whose shipment fails once' => [self::SHIPMENT_FAILS_ONCE],
         ];
     }
 
@@ -239,55 +217,6 @@ class ExampleATest extends EndToEndTestCase
     }
 
     // ----------------------------------------------------------------
-    // The orders the platform starts
-    // ----------------------------------------------------------------
-
-    public function test_a_firing_named_twice_issues_one_start(): void
-    {
-        self::assertSame(self::$fired[self::STARTED_BY_THE_PLATFORM]['runId'], self::$firedAgain['runId']);
-        self::assertCount(1, self::$wire->of(WireLog::START, self::workflowIdOf(self::STARTED_BY_THE_PLATFORM)));
-    }
-
-    public function test_no_two_starts_of_the_platform_share_a_run_id(): void
-    {
-        $runIds = array_map(static fn (array $start): string => $start['fields']['runId'], self::$wire->of(WireLog::START));
-
-        self::assertCount(2, $runIds);
-        self::assertSame($runIds, array_unique($runIds));
-    }
-
-    #[DataProvider('ordersOfThePlatform')]
-    public function test_the_start_of_the_platform_names_the_current_version_and_a_use_by_time_within_the_hour(string $order): void
-    {
-        [$start] = self::$wire->of(WireLog::START, self::workflowIdOf($order));
-        $lifetime = $start['fields']['expiresAt'] - (int) $start['headers']['webhook-timestamp'];
-
-        self::assertMatchesRegularExpression('/^1-[0-9a-f-]{36}$/', $start['fields']['runId']);
-        self::assertSame(Shop::DEFINITION, $start['fields']['definition']);
-        self::assertGreaterThanOrEqual(600, $lifetime);
-        self::assertLessThanOrEqual(3600, $lifetime);
-    }
-
-    #[DataProvider('ordersOfThePlatform')]
-    public function test_the_endpoint_answers_the_start_202_and_a_worker_runs_it_to_its_first_wait(string $order): void
-    {
-        [$start] = self::$wire->of(WireLog::START, self::workflowIdOf($order));
-        [$report] = self::reportsOf($order, Verb::Start);
-
-        self::assertSame(202, $start['status']);
-        self::assertSame($start['fields']['invocationId'], $report['invocationId']);
-        self::assertSame(['platform', 'suspended', 1, true], [$report['origin'], $report['outcome'], $report['executedAttempt'], $report['claimed']]);
-    }
-
-    #[DataProvider('ordersOfThePlatform')]
-    public function test_the_webhook_id_of_a_start_is_its_invocation_id(string $order): void
-    {
-        [$start] = self::$wire->of(WireLog::START, self::workflowIdOf($order));
-
-        self::assertSame($start['fields']['invocationId'], $start['headers']['webhook-id']);
-    }
-
-    // ----------------------------------------------------------------
     // The orders the checkout of the shop starts
     // ----------------------------------------------------------------
 
@@ -296,6 +225,7 @@ class ExampleATest extends EndToEndTestCase
         $checkout = self::$checkouts[self::CHECKED_OUT_ON_THE_QUEUE];
 
         self::assertSame(202, $checkout['status']);
+        self::assertMatchesRegularExpression('/^1-[0-9a-f-]{36}$/', $checkout['body']['runId'], 'The SDK mints the run ID with the current version.');
         self::assertSame(self::held(self::AWAITING_PAYMENT, self::CHECKED_OUT_ON_THE_QUEUE)['runId'], $checkout['body']['runId']);
     }
 
@@ -327,16 +257,6 @@ class ExampleATest extends EndToEndTestCase
     }
 
     #[DataProvider('ordersOfTheCheckout')]
-    public function test_the_platform_never_sends_a_start_for_an_order_the_shop_started(string $order): void
-    {
-        $held = self::held(self::SHIPPED, $order);
-
-        self::assertSame([], self::$wire->of(WireLog::START, self::workflowIdOf($order)));
-        self::assertSame('application', $held['origin']);
-        self::assertNotContains('start', array_column($held['orders'], 'verb'));
-    }
-
-    #[DataProvider('ordersOfTheCheckout')]
     public function test_the_platform_learns_of_a_checkout_from_its_announcement_and_its_report_alone(string $order): void
     {
         [$announcement] = self::$wire->of(WireLog::ANNOUNCEMENT, self::workflowIdOf($order));
@@ -362,7 +282,7 @@ class ExampleATest extends EndToEndTestCase
     }
 
     // ----------------------------------------------------------------
-    // Every order, whoever started it
+    // Every order
     // ----------------------------------------------------------------
 
     #[DataProvider('orders')]
@@ -540,8 +460,8 @@ class ExampleATest extends EndToEndTestCase
 
     public function test_the_platform_sent_the_endpoint_nothing_but_the_orders_of_the_flow(): void
     {
-        // The ping of the sync, the start of two orders, the timer of four and the retry of one: no question was needed.
-        self::assertSame([WireLog::PING => 1, WireLog::START => 2, WireLog::WAKE => 5], self::$wire->sentByThePlatform());
+        // The ping of the sync, the timer of three orders and the retry of one: no question was needed.
+        self::assertSame([WireLog::PING => 1, WireLog::WAKE => 4], self::$wire->sentByThePlatform());
     }
 
     public function test_the_platform_raised_no_alert(): void
@@ -555,7 +475,7 @@ class ExampleATest extends EndToEndTestCase
         $reported = array_column(array_column(self::$wire->of(WireLog::REPORT), 'fields'), 'invocationId');
 
         // Per order a start, a signal and a wake, and one wake more for the retry.
-        self::assertCount(13, $announced);
+        self::assertCount(10, $announced);
         self::assertEqualsCanonicalizing($announced, $reported);
     }
 
@@ -576,7 +496,6 @@ class ExampleATest extends EndToEndTestCase
         $queued = implode("\n", self::inputsCarriedByTheQueue());
 
         self::assertStringContainsString(Confidential::STATE, $stored);
-        self::assertStringContainsString(Confidential::START_EVENT, $stored);
         self::assertStringContainsString(self::NOTE, $stored);
         self::assertStringContainsString(self::PAYMENT_REFERENCE, $stored);
         self::assertStringContainsString(self::NOTE, $queued);
@@ -657,19 +576,14 @@ class ExampleATest extends EndToEndTestCase
     }
 
     /**
-     * Two orders by a trigger of the platform, two by the checkout of the shop.
+     * Three orders by the checkout of the shop: two on the queue, one in place.
      */
     protected static function placeTheOrders(Deployment $deployment): void
     {
-        $platform = $deployment->platform;
         $shop = $deployment->shop;
-        $first = self::STARTED_BY_THE_PLATFORM;
-
-        self::$fired[$first] = $platform->fire(Shop::DEFINITION, self::workflowIdOf($first), 'the-nightly-firing-for-order-A1001');
-        self::$firedAgain = $platform->fire(Shop::DEFINITION, self::workflowIdOf($first), 'the-nightly-firing-for-order-A1001');
-        self::$fired[self::SHIPMENT_FAILS_ONCE] = $platform->fire(Shop::DEFINITION, self::workflowIdOf(self::SHIPMENT_FAILS_ONCE));
 
         self::$checkouts[self::CHECKED_OUT_ON_THE_QUEUE] = $shop->checkout(self::CHECKED_OUT_ON_THE_QUEUE, self::NOTE);
+        self::$checkouts[self::SHIPMENT_FAILS_ONCE] = $shop->checkout(self::SHIPMENT_FAILS_ONCE, self::NOTE);
         self::$checkouts[self::CHECKED_OUT_IN_PLACE] = $shop->checkout(self::CHECKED_OUT_IN_PLACE, self::NOTE, inPlace: true);
         self::$enteredDuringTheCheckout = $shop->nodeRuns->timesEntered(AwaitPaymentNode::class, self::CHECKED_OUT_IN_PLACE);
     }
@@ -839,7 +753,6 @@ class ExampleATest extends EndToEndTestCase
     {
         $planted = [
             'the state of a run' => Confidential::STATE,
-            'the start event of an order the platform started' => Confidential::START_EVENT,
             'the start input of a checkout' => self::NOTE,
             'the payload of the payment signal' => self::PAYMENT_REFERENCE,
             'the message of the exception of a node' => Confidential::EXCEPTION,

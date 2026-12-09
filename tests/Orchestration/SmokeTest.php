@@ -27,7 +27,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use function time;
 
 /**
- * The orders of the platform, played through invoke() against the two fakes.
+ * A start the application queued and the wakes of the platform, played
+ * through invoke() against the two fakes.
  */
 class SmokeTest extends IQTestCase
 {
@@ -41,7 +42,7 @@ class SmokeTest extends IQTestCase
     }
 
     #[DataProvider('backends')]
-    public function test_a_platform_start_runs_once_and_is_announced_and_reported(string $backend): void
+    public function test_a_queued_start_runs_once_and_is_announced_and_reported(string $backend): void
     {
         $bench = $this->benchWithStubs($backend);
 
@@ -217,14 +218,14 @@ class SmokeTest extends IQTestCase
     }
 
     /**
-     * A start as the endpoint queues it for the platform.
+     * A start as the application's dispatch() queues it.
      */
     protected function start(string $definition, ?int $expiresAt = null): Invocation
     {
         return Invocation::fromArray([
             'invocationId' => 'inv_start',
             'verb' => Verb::Start->value,
-            'origin' => 'platform',
+            'origin' => 'application',
             'definition' => $definition,
             'workflowId' => self::WORKFLOW_ID,
             'runId' => self::RUN_ID,

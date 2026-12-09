@@ -31,9 +31,9 @@ class FormatTest extends TestCase
     }
 
     #[DataProvider('mintedRunIds')]
-    public function test_a_minted_run_id_is_a_version_a_dash_and_a_unique_part(mixed $value, bool $expected): void
+    public function test_a_minted_run_id_is_a_version_a_dash_and_a_unique_part(string $value, bool $expected): void
     {
-        self::assertSame($expected, Format::isMintedRunId($value));
+        self::assertSame($expected, Format::mintedVersion($value) !== null);
     }
 
     #[DataProvider('invocationIds')]
@@ -46,7 +46,7 @@ class FormatTest extends TestCase
     {
         $longest = '999999-' . str_repeat('a', 120);
 
-        self::assertTrue(Format::isMintedRunId($longest));
+        self::assertSame(999999, Format::mintedVersion($longest));
         self::assertTrue(Format::isRunId($longest));
     }
 
@@ -126,7 +126,7 @@ class FormatTest extends TestCase
     }
 
     /**
-     * @return array<string, array{mixed, bool}>
+     * @return array<string, array{string, bool}>
      */
     public static function mintedRunIds(): array
     {
@@ -141,8 +141,6 @@ class FormatTest extends TestCase
             'no version' => ['01JB2M8Q3W', false],
             'no unique part' => ['1-', false],
             'a unique part that starts with a dash' => ['1--abc', false],
-            'a number' => [1, false],
-            'nothing' => [null, false],
         ];
     }
 

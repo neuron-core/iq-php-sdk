@@ -25,7 +25,7 @@ final class ProtocolSchema
     protected const BASE_URI = 'https://iq.test/protocol/1/';
 
     /**
-     * @param string $message the file name of the schema, without its extension: 'report', 'announcement', 'start'...
+     * @param string $message the file name of the schema, without its extension: 'report', 'announcement', 'wake'...
      * @param array<array-key, mixed> $body
      */
     public static function assertValid(string $message, array $body): void
@@ -43,12 +43,30 @@ final class ProtocolSchema
      */
     public static function violations(string $message, array $body): array
     {
+        return self::violationsOf($body, $message . '.json');
+    }
+
+    /**
+     * @param string $definition the name of one of the $defs of definitions.json, such as 'mintedRunId'
+     * @return array<string, string[]> what breaks the definition; empty when the value matches
+     */
+    public static function violationsOfDefinition(string $definition, mixed $value): array
+    {
+        return self::violationsOf($value, 'definitions.json#/$defs/' . $definition);
+    }
+
+    /**
+     * @param string $schema the schema, relative to the directory of protocol 1
+     * @return array<string, string[]>
+     */
+    protected static function violationsOf(mixed $value, string $schema): array
+    {
         $validator = new Validator();
         $validator->resolver()->registerPrefix(self::BASE_URI, self::directory());
 
         // The validator tells a JSON object from a JSON array by its PHP type.
-        $data = json_decode(json_encode($body, JSON_THROW_ON_ERROR), false, flags: JSON_THROW_ON_ERROR);
-        $error = $validator->validate($data, self::BASE_URI . $message . '.json')->error();
+        $data = json_decode(json_encode($value, JSON_THROW_ON_ERROR), false, flags: JSON_THROW_ON_ERROR);
+        $error = $validator->validate($data, self::BASE_URI . $schema)->error();
 
         return $error instanceof ValidationError ? (new ErrorFormatter())->format($error) : [];
     }

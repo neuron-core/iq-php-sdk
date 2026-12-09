@@ -26,12 +26,12 @@ class MethodTest extends RequestTestCase
     }
 
     #[DataProvider('methodsOtherThanPost')]
-    public function test_a_start_the_platform_signed_is_answered_405_and_does_nothing_under_another_method(string $backend, string $method): void
+    public function test_a_wake_the_platform_signed_is_answered_405_and_does_nothing_under_another_method(string $backend, string $method): void
     {
         $this->shop($backend);
-        $body = self::encode($this->start());
+        $body = self::encode($this->wake(1));
 
-        $answer = $this->post($body, $this->signed($body, 'inv_start'), $method);
+        $answer = $this->post($body, $this->signed($body, 'inv_wake_1'), $method);
 
         self::assertSame(self::NOT_A_POST, self::statusAndBody($answer));
         $this->assertNothingWasDone();

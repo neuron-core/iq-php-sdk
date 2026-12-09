@@ -31,8 +31,11 @@ use function time;
  */
 final class LocalSegment
 {
-    /** Seconds a dispatched start may wait in the queue before it is refused. */
-    protected const START_LIFETIME = 3600;
+    /**
+     * Seconds a dispatched start may wait in the queue before it is refused. An abandon enters its run ID in
+     * the ledger for as long, so that no copy of the start still queued can outlive the entry.
+     */
+    public const START_LIFETIME = 3600;
 
     /** Seconds after which a dispatched answer or signal that was aborted is no longer queued again. */
     protected const CONTINUATION_LIFETIME = 86400;

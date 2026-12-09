@@ -13,13 +13,11 @@ use NeuronCore\IQ\Tests\Support\TestBench;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function array_map;
-use function base64_encode;
-use function serialize;
 use function time;
 
 /**
- * Steps 3 and 5 of the endpoint: a start and a wake become one invocation of
- * origin "platform", built field by field from the fields of the verb. What
+ * Steps 3 and 5 of the endpoint: a wake becomes one invocation of origin
+ * "platform", built field by field from the fields of the verb. What
  * exists only in the application's queue is never read from the wire. Nothing
  * else happens in the request.
  */
@@ -37,37 +35,13 @@ class QueuedInvocationTest extends RequestTestCase
     ];
 
     #[DataProvider('backends')]
-    public function test_a_start_queues_one_invocation_of_the_platform_that_carries_the_fields_of_a_start(string $backend): void
-    {
-        $this->shop($backend);
-        $expiresAt = time() + 900;
-
-        $this->deliver($this->start(['expiresAt' => $expiresAt]));
-
-        self::assertSame([self::invocation('inv_start', 'start', null, $expiresAt)], $this->queued());
-    }
-
-    #[DataProvider('backends')]
     public function test_a_wake_queues_one_invocation_of_the_platform_that_carries_the_fields_of_a_wake(string $backend): void
     {
         $this->shop($backend);
 
         $this->deliver($this->wake(attempt: 3));
 
-        self::assertSame([self::invocation('inv_wake_3', 'wake', 3, null)], $this->queued());
-    }
-
-    #[DataProvider('backends')]
-    public function test_nothing_a_start_carries_beyond_the_fields_of_a_start_reaches_the_queue(string $backend): void
-    {
-        $this->shop($backend);
-        $expiresAt = time() + 900;
-        $event = base64_encode(serialize(['amount' => 120]));
-
-        $answer = $this->deliver($this->start(['expiresAt' => $expiresAt]) + ['attempt' => 7, 'event' => $event] + self::SMUGGLED);
-
-        self::assertSame(202, $answer->statusCode);
-        self::assertSame([self::invocation('inv_start', 'start', null, $expiresAt)], $this->queued());
+        self::assertSame([self::invocation('inv_wake_3', 3)], $this->queued());
     }
 
     #[DataProvider('backends')]
@@ -78,27 +52,14 @@ class QueuedInvocationTest extends RequestTestCase
         $answer = $this->deliver($this->wake(attempt: 3) + ['expiresAt' => time() + 900, 'event' => 'never-an-event'] + self::SMUGGLED);
 
         self::assertSame(202, $answer->statusCode);
-        self::assertSame([self::invocation('inv_wake_3', 'wake', 3, null)], $this->queued());
-    }
-
-    #[DataProvider('backends')]
-    public function test_a_start_opens_no_store_builds_no_workflow_and_runs_nothing_in_the_request(string $backend): void
-    {
-        $this->shop($backend);
-
-        $this->deliver($this->start());
-
-        self::assertSame(
-            ['messages queued' => 1, 'stores opened' => 0, 'store operations' => 0, 'workflows built' => 0, 'nodes executed' => 0],
-            $this->done(),
-        );
+        self::assertSame([self::invocation('inv_wake_3', 3)], $this->queued());
     }
 
     #[DataProvider('backends')]
     public function test_a_wake_of_a_run_that_waits_opens_no_store_builds_no_workflow_and_runs_nothing_in_the_request(string $backend): void
     {
         $this->shop($backend);
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->work();
         $before = $this->done();
 
@@ -117,8 +78,7 @@ class QueuedInvocationTest extends RequestTestCase
         self::assertSame([200, 0], [$answer->statusCode, $this->done()['messages queued']]);
     }
 
-    #[DataProvider('queuedVerbs')]
-    public function test_a_start_and_a_wake_are_queued_by_an_endpoint_that_has_no_persistence_yet(string $verb): void
+    public function test_a_wake_is_queued_by_an_endpoint_that_has_no_persistence_yet(): void
     {
         $this->shop(TestBench::IN_MEMORY);
         $executions = $this->bench->executions;
@@ -126,7 +86,7 @@ class QueuedInvocationTest extends RequestTestCase
             ->setDispatcher($this->queue)
             ->register(self::DEFINITION, static fn (): Workflow => new WaitingWorkflow($executions));
 
-        $answer = $this->deliver($verb === 'start' ? $this->start() : $this->wake(attempt: 1));
+        $answer = $this->deliver($this->wake(attempt: 1));
 
         self::assertSame([202, 1], [$answer->statusCode, $this->done()['messages queued']]);
     }
@@ -140,14 +100,6 @@ class QueuedInvocationTest extends RequestTestCase
     }
 
     /**
-     * @return array<string, array{string}>
-     */
-    public static function queuedVerbs(): array
-    {
-        return ['a start' => ['start'], 'a wake' => ['wake']];
-    }
-
-    /**
      * @return array<int, array<string, mixed>> every message in the queue, as the queue holds it
      */
     protected function queued(): array
@@ -156,19 +108,19 @@ class QueuedInvocationTest extends RequestTestCase
     }
 
     /**
-     * @return array<string, mixed> the invocation of a message of the platform about the order, as a queue holds it
+     * @return array<string, mixed> the invocation of a wake of the order, as a queue holds it
      */
-    protected static function invocation(string $invocationId, string $verb, ?int $attempt, ?int $expiresAt): array
+    protected static function invocation(string $invocationId, int $attempt): array
     {
         return [
             'invocationId' => $invocationId,
-            'verb' => $verb,
+            'verb' => 'wake',
             'origin' => 'platform',
             'definition' => self::DEFINITION,
             'workflowId' => self::WORKFLOW_ID,
             'runId' => self::RUN_ID,
             'attempt' => $attempt,
-            'expiresAt' => $expiresAt,
+            'expiresAt' => null,
             'signal' => null,
             'payload' => null,
             'event' => null,

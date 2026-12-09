@@ -48,11 +48,11 @@ class FakePlatformDeliverTest extends TestCase
     {
         $platform = new FakePlatform();
         $iq = self::shop($platform);
-        $start = self::start();
+        $wake = self::wake();
 
-        $platform->deliver($iq, $start);
+        $platform->deliver($iq, $wake);
 
-        self::assertSame($start + ['protocol' => 1], self::bodyHandled($iq));
+        self::assertSame($wake + ['protocol' => 1], self::bodyHandled($iq));
     }
 
     public function test_deliver_adds_protocol_1_to_a_message_that_names_none(): void
@@ -81,7 +81,7 @@ class FakePlatformDeliverTest extends TestCase
         $platform = new FakePlatform();
         $iq = self::shop($platform);
 
-        $platform->deliver($iq, self::start());
+        $platform->deliver($iq, self::wake());
 
         ['headers' => $headers, 'body' => $body] = $iq->handled()[0];
         $signed = "{$headers['webhook-id']}.{$headers['webhook-timestamp']}.{$body}";
@@ -108,18 +108,15 @@ class FakePlatformDeliverTest extends TestCase
         self::assertSame([401, '{"code":"invalid_signature"}'], [$answer->statusCode, $answer->body]);
     }
 
-    /**
-     * @param array<string, mixed> $order
-     */
-    #[DataProvider('orders')]
-    public function test_the_webhook_id_of_a_start_or_a_wake_is_its_invocation_id(array $order): void
+    public function test_the_webhook_id_of_a_wake_is_its_invocation_id(): void
     {
         $platform = new FakePlatform();
         $iq = self::shop($platform);
+        $wake = self::wake();
 
-        $answer = $platform->deliver($iq, $order);
+        $answer = $platform->deliver($iq, $wake);
 
-        self::assertSame($order['invocationId'], $iq->handled()[0]['headers']['webhook-id']);
+        self::assertSame($wake['invocationId'], $iq->handled()[0]['headers']['webhook-id']);
         self::assertSame(202, $answer->statusCode);
     }
 
@@ -127,10 +124,10 @@ class FakePlatformDeliverTest extends TestCase
     {
         $platform = new FakePlatform();
         $iq = self::shop($platform);
-        $start = self::start();
+        $wake = self::wake();
 
-        $platform->deliver($iq, $start);
-        $platform->deliver($iq, $start);
+        $platform->deliver($iq, $wake);
+        $platform->deliver($iq, $wake);
 
         [$first, $second] = $iq->handled();
         self::assertSame($first['headers']['webhook-id'], $second['headers']['webhook-id']);
@@ -194,7 +191,7 @@ class FakePlatformDeliverTest extends TestCase
         $platform = new FakePlatform();
         $iq = self::shop($platform)->setDispatcher(new UnreachableQueue());
 
-        $answer = $platform->deliver($iq, self::start());
+        $answer = $platform->deliver($iq, self::wake());
 
         self::assertSame(503, $answer->statusCode);
         self::assertSame('{"code":"dispatch_failed"}', $answer->body);
@@ -218,23 +215,12 @@ class FakePlatformDeliverTest extends TestCase
     /**
      * @return array<string, array{array<string, mixed>}>
      */
-    public static function orders(): array
-    {
-        return [
-            'a start' => [self::start()],
-            'a wake' => [self::wake()],
-        ];
-    }
-
-    /**
-     * @return array<string, array{array<string, mixed>}>
-     */
     public static function messagesWithoutAnInvocationId(): array
     {
         return [
             'a ping' => [['verb' => 'ping']],
             'an inspect' => [self::inspect()],
-            'an abandon' => [['verb' => 'abandon', 'definition' => 'order-fulfilment', 'workflowId' => 'order:123', 'runId' => self::RUN_ID]],
+            'an abandon' => [['verb' => 'abandon', 'definition' => 'order-fulfilment', 'workflowId' => 'order:123', 'runId' => self::RUN_ID, 'attempt' => 1]],
         ];
     }
 
@@ -244,7 +230,6 @@ class FakePlatformDeliverTest extends TestCase
     public static function messagesOfThePlatform(): array
     {
         return [
-            'a start' => ['start', self::start()],
             'a wake' => ['wake', self::wake()],
             'an inspect' => ['inspect', self::inspect()],
             'an abandon' => ['abandon', ['verb' => 'abandon', 'definition' => 'order-fulfilment', 'workflowId' => 'order:123', 'runId' => self::RUN_ID, 'attempt' => 2]],
@@ -260,21 +245,6 @@ class FakePlatformDeliverTest extends TestCase
         return (new TappedIQ(TestBench::API_KEY, $platform->signingKey, TestBench::PLATFORM_URL, $platform))
             ->setDispatcher(new FakeDispatcher())
             ->register('order-fulfilment', static fn (): Workflow => new Workflow());
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    protected static function start(): array
-    {
-        return [
-            'verb' => 'start',
-            'invocationId' => 'inv_01JB2M',
-            'definition' => 'order-fulfilment',
-            'workflowId' => 'order:123',
-            'runId' => self::RUN_ID,
-            'expiresAt' => time() + 900,
-        ];
     }
 
     /**

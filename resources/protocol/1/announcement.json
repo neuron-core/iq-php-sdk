@@ -59,6 +59,14 @@
                 "properties": {"verb": {"const": "start"}}
             },
             "then": {
+                "properties": {"origin": {"const": "application"}}
+            }
+        },
+        {
+            "if": {
+                "properties": {"verb": {"const": "start"}}
+            },
+            "then": {
                 "properties": {"attempt": {"type": "null"}}
             }
         },

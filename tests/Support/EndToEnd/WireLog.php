@@ -40,8 +40,6 @@ final class WireLog
     public const REPORT = 'report';
 
     /** Sent by the platform to the endpoint of the application. */
-    public const START = 'start';
-
     public const WAKE = 'wake';
 
     public const INSPECT = 'inspect';

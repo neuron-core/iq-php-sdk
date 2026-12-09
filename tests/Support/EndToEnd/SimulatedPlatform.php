@@ -130,17 +130,6 @@ final class SimulatedPlatform
     }
 
     /**
-     * A trigger fires: the platform issues one start, which leaves with the next tick.
-     *
-     * @param string|null $firing names the firing: the same firing never issues a second start
-     * @return array<string, mixed> what the platform holds for the run
-     */
-    public function fire(string $definition, string $workflowId, ?string $firing = null): array
-    {
-        return $this->operator('POST', 'starts', ['definition' => $definition, 'workflowId' => $workflowId] + ($firing === null ? [] : ['firing' => $firing]));
-    }
-
-    /**
      * An operator asks for a run to be abandoned: the abandon leaves with the next tick.
      *
      * @return array<string, mixed> what the platform holds for the run

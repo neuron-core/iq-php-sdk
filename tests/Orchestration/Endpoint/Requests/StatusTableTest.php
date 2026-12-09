@@ -52,7 +52,6 @@ class StatusTableTest extends RequestTestCase
     public static function rowsOfTheTable(): array
     {
         return self::onEveryBackend([
-            '202 for a start that is verified and valid' => [static fn (self $table): HttpResponse => $table->deliver($table->start()), 202, null],
             '202 for a wake that is verified and valid' => [static fn (self $table): HttpResponse => $table->deliver($table->wake(attempt: 1)), 202, null],
             '200 for an inspect' => [static fn (self $table): HttpResponse => $table->deliver($table->inspect(self::RUN_ID)), 200, null],
             '200 for a ping' => [static fn (self $table): HttpResponse => $table->post(self::PING), 200, null],
@@ -69,7 +68,7 @@ class StatusTableTest extends RequestTestCase
             ],
             '200 for an abandon of a start that is still in the queue' => [
                 static function (self $table): HttpResponse {
-                    $table->deliver($table->start());
+                    $table->queueStart();
 
                     return $table->deliver($table->abandon());
                 },
@@ -77,12 +76,27 @@ class StatusTableTest extends RequestTestCase
                 null,
             ],
             '400 invalid_request for a malformed message' => [
-                static fn (self $table): HttpResponse => $table->deliver($table->start(['workflowId' => '__order'])),
+                static fn (self $table): HttpResponse => $table->deliver($table->wake(1, ['workflowId' => '__order'])),
                 400,
                 'invalid_request',
             ],
             '400 invalid_request for an unknown verb' => [
-                static fn (self $table): HttpResponse => $table->deliver(['verb' => 'retire'] + $table->start()),
+                static fn (self $table): HttpResponse => $table->deliver(['verb' => 'retire'] + $table->wake(attempt: 1)),
+                400,
+                'invalid_request',
+            ],
+            '400 invalid_request for a start, which the platform never sends' => [
+                static fn (self $table): HttpResponse => $table->deliver(['verb' => 'start', 'expiresAt' => time() + 900] + $table->wake(attempt: 1)),
+                400,
+                'invalid_request',
+            ],
+            '400 invalid_request for an abandon without an attempt' => [
+                static function (self $table): HttpResponse {
+                    $abandon = $table->abandon();
+                    unset($abandon['attempt']);
+
+                    return $table->deliver($abandon);
+                },
                 400,
                 'invalid_request',
             ],
@@ -97,7 +111,7 @@ class StatusTableTest extends RequestTestCase
                 'invalid_request',
             ],
             '400 unsupported_protocol for another protocol' => [
-                static fn (self $table): HttpResponse => $table->deliver(['protocol' => 2] + $table->start()),
+                static fn (self $table): HttpResponse => $table->deliver(['protocol' => 2] + $table->wake(attempt: 1)),
                 400,
                 'unsupported_protocol',
             ],
@@ -120,12 +134,12 @@ class StatusTableTest extends RequestTestCase
                 'invalid_signature',
             ],
             '404 unknown_definition for a definition this deployment lacks' => [
-                static fn (self $table): HttpResponse => $table->deliver($table->start(['definition' => 'nightly-reconciliation'])),
+                static fn (self $table): HttpResponse => $table->deliver($table->wake(1, ['definition' => 'nightly-reconciliation'])),
                 404,
                 'unknown_definition',
             ],
             '404 unknown_version for a version this deployment lacks' => [
-                static fn (self $table): HttpResponse => $table->deliver($table->start(['runId' => '2-0192f3a8'])),
+                static fn (self $table): HttpResponse => $table->deliver($table->wake(1, ['runId' => '2-0192f3a8'])),
                 404,
                 'unknown_version',
             ],
@@ -163,7 +177,7 @@ class StatusTableTest extends RequestTestCase
                 static function (self $table): HttpResponse {
                     $table->iq->setDispatcher(new FailingQueue(new RuntimeException('The queue is down.')));
 
-                    return $table->deliver($table->start());
+                    return $table->deliver($table->wake(attempt: 1));
                 },
                 503,
                 'dispatch_failed',
@@ -190,11 +204,11 @@ class StatusTableTest extends RequestTestCase
     }
 
     /**
-     * The platform started the order and a worker ran its first segment: attempt 1 waits for a payment.
+     * The application started the order and a worker ran its first segment: attempt 1 waits for a payment.
      */
     protected function orderWaitingForPayment(): void
     {
-        $this->deliver($this->start());
+        $this->queueStart();
         $this->work();
     }
 

@@ -12,14 +12,13 @@ use function implode;
 use function random_bytes;
 
 /**
- * The orders the platform itself sent or is about to send: a start, or a wake
+ * The orders the platform itself sent or is about to send: wakes, each
  * fenced with an attempt the application reported. An order keeps its
  * invocation ID on every re-send, and the platform re-sends nothing else.
  */
 final class Orders
 {
-    public const START = 'start';
-
+    /** The verb of every order: the platform starts no run, so it sends nothing else that invokes a segment. */
     public const WAKE = 'wake';
 
     public function __construct(protected Database $database)
@@ -27,21 +26,18 @@ final class Orders
     }
 
     /**
-     * The use-by time of a start is not known yet: it is fixed when the start is first sent, and kept for the
-     * life of its run ID (rule 1).
-     *
-     * @param int|null $attempt the fence of a wake: rule 2, never guessed
-     * @param string $purpose "start"; "timer:<wait>" for the one timer of a wait; "retry" for a failed or dead attempt
-     * @param float $dueAt when the order is first sent
+     * @param int $attempt the fence of the wake: rule 2, never guessed
+     * @param string $purpose "timer:<wait>" for the one timer of a wait; "retry" for a failed or dead attempt
+     * @param float $dueAt when the wake is first sent
      * @return array<string, mixed>
      */
-    public function issue(string $verb, string $runId, ?int $attempt, string $purpose, float $dueAt): array
+    public function issue(string $runId, int $attempt, string $purpose, float $dueAt): array
     {
         $invocationId = 'inv_' . bin2hex(random_bytes(12));
 
         $this->database->write(
-            'INSERT INTO orders (invocation_id, verb, run_id, attempt, purpose, due_at) VALUES (?, ?, ?, ?, ?, ?)',
-            [$invocationId, $verb, $runId, $attempt, $purpose, $dueAt],
+            'INSERT INTO orders (invocation_id, run_id, attempt, purpose, due_at) VALUES (?, ?, ?, ?, ?)',
+            [$invocationId, $runId, $attempt, $purpose, $dueAt],
         );
 
         return (array) $this->find($invocationId);
@@ -53,14 +49,6 @@ final class Orders
     public function find(string $invocationId): ?array
     {
         return $this->database->row('SELECT * FROM orders WHERE invocation_id = ?', [$invocationId]);
-    }
-
-    /**
-     * @return array<string, mixed>|null the start the platform issued for a run; null for a run the application started
-     */
-    public function startOf(string $runId): ?array
-    {
-        return $this->database->row('SELECT * FROM orders WHERE run_id = ? AND verb = ?', [$runId, self::START]);
     }
 
     /**

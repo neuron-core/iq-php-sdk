@@ -17,27 +17,22 @@ use function min;
 /**
  * The durations of appendix B that the platform owns, its own back-offs and
  * its retry policy, in seconds. A test may shrink every one of them, to a
- * fraction of a second for all but the lifetime of a start: none is checked
- * by the SDK, except that lifetime, of which the endpoint refuses more than
- * 3600 seconds. The platform itself gives a start 600 seconds at least,
- * unless a test shrinks that bound too.
+ * fraction of a second: none is checked by the SDK.
  *
  * What a test cannot shrink here belongs to the SDK or to the application:
  * the 3 second timeout of an announcement or a report (15 for a sync), the
  * signature window of 300 seconds, the Retry-After of 5 seconds, the hour a
- * ledger entry outlives its start, and the lease: the silence after an
- * announcement lasts the leaseSeconds the application registered.
+ * start of the application can wait in its queue, the hour a ledger entry
+ * outlives it, and the lease: the silence after an announcement lasts the
+ * leaseSeconds the application registered.
  */
 final class Settings
 {
     public const DEFAULTS = [
         // How long the endpoint may take to answer.
         'endpointTimeout' => 10,
-        // Rule 1: the use-by time of a start, 600 to 3600 seconds ahead of the moment it is first sent.
-        'startLifetime' => 900,
-        // The lower bound of that lifetime. Only a test shrinks it, to see a start expire without waiting ten minutes.
-        'shortestStartLifetime' => 600,
-        // Rule 12: a start still open this long after its use-by time is asked about.
+        // Section 7.7: a run that was never announced and that no snapshot has named is asked about this long after
+        // its last report.
         'startSilence' => 300,
         // Rule 10: a wake answered 202 and not announced within this time is asked about.
         'wakeSilence' => 900,
@@ -51,8 +46,6 @@ final class Settings
         'unreadFollowUpCap' => 600,
         // Rule 18: a report whose "at" is further than this from the platform's clock raises an alert.
         'reportClockTolerance' => 300,
-        // Rule 12: after this long past its use-by time, the ledger entry of a start may have been dropped.
-        'ledgerRetention' => 3600,
         // Rule 13 and the Durations table: the back-off of a re-send, doubling to its cap, and how many times a
         // message is sent again after a 500, a 3xx or a timeout. An inspect or an abandon is then asked again at the cap.
         'resendDelay' => 5,
@@ -75,13 +68,8 @@ final class Settings
         'reportsLost' => 0,
     ];
 
-    /** Rule 1: never more than 3600 seconds after the start is first sent. */
-    protected const LONGEST_START_LIFETIME = 3600;
-
-    /** The counts, and the one duration that becomes an instant of the protocol, which is in whole seconds. */
-    protected const WHOLE = [
-        'startLifetime', 'shortestStartLifetime', 'uncertainResends', 'deliveriesPerTick', 'retryAttempts', 'announcementsLost', 'reportsLost',
-    ];
+    /** The counts, which are whole numbers. */
+    protected const WHOLE = ['uncertainResends', 'deliveriesPerTick', 'retryAttempts', 'announcementsLost', 'reportsLost'];
 
     public function __construct(protected Database $database)
     {
@@ -143,16 +131,6 @@ final class Settings
             if (in_array($name, self::WHOLE, true) && !is_int($value)) {
                 throw new InvalidArgumentException("'{$name}' takes a whole number.");
             }
-        }
-
-        ['startLifetime' => $lifetime, 'shortestStartLifetime' => $shortest] = $settings + $this->all();
-
-        if ($lifetime > self::LONGEST_START_LIFETIME) {
-            throw new InvalidArgumentException('A start lives ' . self::LONGEST_START_LIFETIME . ' seconds at most.');
-        }
-
-        if ($lifetime < $shortest) {
-            throw new InvalidArgumentException("A start lives {$shortest} seconds at least.");
         }
 
         foreach ($settings as $name => $value) {

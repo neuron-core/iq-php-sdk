@@ -44,7 +44,7 @@ class TimerWokenTooEarlyTest extends TestCase
 
     public function test_a_platform_whose_clock_runs_ahead_wakes_a_timer_that_is_not_due(): void
     {
-        [, , $paid] = self::shop()->platform->reports();
+        [, $paid] = self::shop()->platform->reports();
 
         self::assertSame(Move::WokeTimer, self::$whenThePlatformBelievedTheTimerDue);
         self::assertGreaterThan(self::$heardAt, $paid['run']['wait']['wakeAt'], 'By the clock of the application the timer was not due.');
@@ -52,7 +52,7 @@ class TimerWokenTooEarlyTest extends TestCase
 
     public function test_the_endpoint_queues_a_wake_that_comes_too_early(): void
     {
-        [, , $wake, $again] = self::shop()->platform->exchanges();
+        [$wake, $again] = self::shop()->platform->exchanges();
 
         self::assertSame(['wake', 202], [$wake['message']['verb'], $wake['answer']->statusCode]);
         self::assertSame(['wake', 202], [$again['message']['verb'], $again['answer']->statusCode]);
@@ -60,7 +60,7 @@ class TimerWokenTooEarlyTest extends TestCase
 
     public function test_a_wake_before_its_time_is_reported_suspended_with_no_executed_attempt(): void
     {
-        [, , , $early, $again] = self::shop()->platform->reports();
+        [, , $early, $again] = self::shop()->platform->reports();
 
         self::assertSame(['wake', 'suspended', null, null], [$early['verb'], $early['outcome'], $early['code'], $early['executedAttempt']]);
         self::assertSame(['wake', 'suspended', null, null], [$again['verb'], $again['outcome'], $again['code'], $again['executedAttempt']]);
@@ -68,7 +68,7 @@ class TimerWokenTooEarlyTest extends TestCase
 
     public function test_a_wake_before_its_time_returns_the_same_wait_and_attempt(): void
     {
-        [, , $paid, $early, $again] = self::shop()->platform->reports();
+        [, $paid, $early, $again] = self::shop()->platform->reports();
 
         self::assertSame(2, $paid['run']['attempt']);
         self::assertSame($paid['run'], $early['run']);
@@ -105,7 +105,7 @@ class TimerWokenTooEarlyTest extends TestCase
     {
         $platform = new PlatformSimulator($shop->platform, $shop->iq, Shop::DEFINITION, Shop::WORKFLOW_ID, clockAhead: self::CLOCK_AHEAD);
 
-        $platform->start();
+        $shop->checkout();
         $shop->work();
         $platform->advance();
         $shop->paymentWebhook();

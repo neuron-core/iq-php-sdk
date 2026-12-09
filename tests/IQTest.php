@@ -12,26 +12,32 @@ use NeuronAI\Workflow\WorkflowState;
 use NeuronAI\Workflow\WorkflowStatus;
 use NeuronCore\IQ\IQException;
 use NeuronCore\IQ\Code;
+use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\Orchestration\ManagedWorkflow;
 use NeuronCore\IQ\IQ;
 use NeuronCore\IQ\Orchestration\Outcome;
 use NeuronCore\IQ\Orchestration\Report;
 use NeuronCore\IQ\Orchestration\Runtime\Origin;
 use NeuronCore\IQ\Testing\FakeDispatcher;
+use NeuronCore\IQ\Tests\Stub\AwaitPaymentNode;
 use NeuronCore\IQ\Tests\Stub\CompleteNode;
 use NeuronCore\IQ\Tests\Stub\CompletingWorkflow;
 use NeuronCore\IQ\Tests\Stub\FlakyNode;
 use NeuronCore\IQ\Tests\Stub\FlakyWorkflow;
+use NeuronCore\IQ\Tests\Stub\WaitingWorkflow;
 use NeuronCore\IQ\Tests\Support\IQTestCase;
 use NeuronCore\IQ\Tests\Support\TestBench;
 use NeuronCore\IQ\Tests\Support\Units\CatchesIQExceptions;
 use NeuronCore\IQ\Tests\Support\Units\LocalPlatform;
 use NeuronCore\IQ\Tests\Support\Units\Queued;
 use NeuronCore\IQ\Orchestration\Verb;
+use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 
 use function array_column;
 use function array_map;
+use function array_slice;
+use function count;
 use function json_decode;
 use function microtime;
 use function parse_url;
@@ -224,25 +230,29 @@ class IQTest extends IQTestCase
     public function test_with_no_dispatcher_a_report_the_platform_did_not_record_is_followed_by_an_observe_in_place(): void
     {
         $bench = $this->benchWithGreeting();
+        $wake = $this->wakeOfAWaitingRun($bench);
+        $before = count($bench->platform->received());
         $bench->platform->failNext(3);
 
-        $report = $this->withoutDispatcher($bench)->invoke(Queued::start('greeting'));
+        $report = $this->withoutDispatcher($bench)->invoke($wake);
 
-        self::assertSame(Outcome::Completed, $report->outcome);
-        self::assertCount(4, $bench->platform->received(), 'Two announcements and a report were refused, then the observe posted its report.');
-        $bench->platform->assertReported(Queued::WORKFLOW_ID, Outcome::Completed);
+        self::assertSame(Outcome::Suspended, $report->outcome);
+        $sent = array_slice($bench->platform->received(), $before);
+        self::assertCount(4, $sent, 'Two announcements and a report were refused, then the observe posted its report.');
+        self::assertSame(['wake', 'suspended'], [$sent[3]->body['verb'] ?? null, $sent[3]->body['outcome'] ?? null]);
     }
 
-    public function test_with_no_dispatcher_a_platform_that_stays_down_does_not_stop_a_segment_it_ordered(): void
+    public function test_with_no_dispatcher_a_platform_that_stays_down_does_not_stop_a_wake_it_ordered(): void
     {
         $bench = $this->benchWithGreeting();
+        $wake = $this->wakeOfAWaitingRun($bench);
         $bench->platform->failNext(4);
 
-        $report = $this->withoutDispatcher($bench)->invoke(Queued::start('greeting'));
+        $report = $this->withoutDispatcher($bench)->invoke($wake);
 
-        self::assertSame(Outcome::Completed, $report->outcome);
-        self::assertTrue($report->claimed);
-        self::assertSame(1, $bench->executions->count(CompleteNode::class));
+        self::assertSame(Outcome::Suspended, $report->outcome);
+        self::assertSame(2, $report->executedAttempt);
+        self::assertSame(2, $bench->executions->count(AwaitPaymentNode::class));
     }
 
     public function test_with_no_dispatcher_a_segment_of_the_application_that_cannot_be_announced_is_aborted_before_it_runs(): void
@@ -251,7 +261,7 @@ class IQTest extends IQTestCase
         $bench->platform->failNext(2);
         $iq = $this->withoutDispatcher($bench);
 
-        $reason = self::reasonThrownBy(static fn (): Report => $iq->invoke(Queued::start('greeting', Origin::APPLICATION)));
+        $reason = self::reasonThrownBy(static fn (): Report => $iq->invoke(Queued::start('greeting')));
 
         self::assertSame(Code::AnnounceFailed, $reason);
         self::assertSame(0, $bench->executions->total());
@@ -263,9 +273,9 @@ class IQTest extends IQTestCase
         $bench = $this->benchWithGreeting();
         $bench->platform->failNext(2);
         $iq = $this->withoutDispatcher($bench);
-        self::thrownBy(static fn (): Report => $iq->invoke(Queued::start('greeting', Origin::APPLICATION)));
+        self::thrownBy(static fn (): Report => $iq->invoke(Queued::start('greeting')));
 
-        $report = $iq->invoke(Queued::start('greeting', Origin::APPLICATION));
+        $report = $iq->invoke(Queued::start('greeting'));
 
         self::assertSame(Outcome::Completed, $report->outcome);
         self::assertSame(1, $bench->executions->count(CompleteNode::class));
@@ -407,7 +417,8 @@ class IQTest extends IQTestCase
     }
 
     /**
-     * A bench whose "greeting" completes in one segment.
+     * A bench whose "greeting" completes in one segment, and whose "order" waits for an event until a deadline
+     * that has passed, then for a timer that is due.
      */
     protected function benchWithGreeting(): TestBench
     {
@@ -423,7 +434,27 @@ class IQTest extends IQTestCase
 
         return $iq
             ->setPersistence($bench->persistence)
-            ->register('greeting', static fn (): Workflow => new CompletingWorkflow($executions));
+            ->register('greeting', static fn (): Workflow => new CompletingWorkflow($executions))
+            ->register('order', static fn (): Workflow => new WaitingWorkflow($executions, new DateTimeImmutable('-1 minute')));
+    }
+
+    /**
+     * The bench starts an "order", which waits for its event; the wake the platform then sends finds the
+     * deadline of that wait passed, and takes the run on to its timer.
+     */
+    protected function wakeOfAWaitingRun(TestBench $bench): Invocation
+    {
+        $started = $bench->iq->invoke(Queued::start('order'));
+
+        return new Invocation(
+            'inv_wake_1',
+            Verb::Wake,
+            Origin::PLATFORM,
+            'order',
+            Queued::WORKFLOW_ID,
+            $started->runId,
+            (int) $started->run['attempt'],
+        );
     }
 
     /**

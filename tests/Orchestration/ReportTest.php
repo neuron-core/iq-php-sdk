@@ -220,7 +220,8 @@ class ReportTest extends TestCase
         return new Report(
             'inv_01JB7K4T9QW2',
             $verb,
-            'platform',
+            // Only a wake is an order of the platform.
+            $verb === Verb::Wake ? 'platform' : 'application',
             'order-fulfilment',
             'order:123',
             self::RUN_ID,

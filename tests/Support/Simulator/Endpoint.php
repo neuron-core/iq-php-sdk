@@ -221,7 +221,7 @@ final class Endpoint
     /**
      * Send the endpoint one signed message and read its answer. Redirects are never followed (rule 16).
      *
-     * @param string $verb start, wake, inspect, abandon or ping
+     * @param string $verb wake, inspect, abandon or ping
      * @param array<string, mixed> $message
      * @param string|null $url the endpoint to call; null: the one the last sync published
      */
@@ -229,7 +229,7 @@ final class Endpoint
     {
         $url ??= (string) $this->url();
         $body = json_encode($message, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        // The webhook-id of a start or a wake is its invocation ID, the same on every re-send.
+        // The webhook-id of a wake is its invocation ID, the same on every re-send.
         $id = $message['invocationId'] ?? 'msg_' . bin2hex(random_bytes(12));
         $headers = ['content-type' => 'application/json'] + $this->signer->headers($id, (int) $this->settings->now(), $body);
 

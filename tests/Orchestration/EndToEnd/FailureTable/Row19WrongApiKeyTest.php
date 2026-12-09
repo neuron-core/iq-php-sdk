@@ -48,7 +48,6 @@ class Row19WrongApiKeyTest extends FailureTableTestCase
         $held = $this->awaitWait($runId, 'wait_for_event');
 
         self::assertSame($waiting, $this->stored(self::ORDER), 'The store was not touched.');
-        self::assertSame('application', $held['origin']);
         self::assertSame(['wake'], array_column($held['timers'], 'action'), 'The timer of the wait is armed now.');
         $this->assertThePlatformHoldsTheStoredRun(self::ORDER, $runId);
 

@@ -45,8 +45,8 @@ class AbandonStoreFaultTest extends QuestionsTestCase
     /** The run ID the abandon names. */
     protected string $runId;
 
-    /** The attempt the abandon carries: the one of the run, or none when the platform has heard of no run. */
-    protected ?int $attempt = null;
+    /** The attempt the abandon carries: the one a snapshot showed of the run, which may have left since. */
+    protected int $attempt = 1;
 
     #[DataProvider('faultsWhereTheAbandonNeedsTheStore')]
     public function test_where_the_abandon_needs_the_store_a_failure_is_answered_503_unavailable_with_a_retry_after_and_nothing_of_it(
@@ -327,7 +327,7 @@ class AbandonStoreFaultTest extends QuestionsTestCase
         );
 
         if ($scene === self::NO_RUN) {
-            [$this->runId, $this->attempt] = [self::RUN_ID, null];
+            [$this->runId, $this->attempt] = [self::RUN_ID, 1];
 
             return;
         }

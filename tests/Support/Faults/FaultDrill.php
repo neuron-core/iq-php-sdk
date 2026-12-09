@@ -64,7 +64,7 @@ final class FaultDrill
 
     public readonly StoreJournal $journal;
 
-    /** The start of the run. It keeps one use-by time for the life of its run ID. */
+    /** The start of the run, as the application queued it. It keeps one use-by time for the life of its run ID. */
     public readonly Invocation $start;
 
     protected TestBench $bench;
@@ -80,9 +80,8 @@ final class FaultDrill
 
     /**
      * @param string $definition "greeting", "flaky", "order" or "payment"
-     * @param string $origin who issues the start: the wakes always come from the platform
      */
-    public function __construct(string $backend, protected string $definition, string $origin = Origin::PLATFORM)
+    public function __construct(string $backend, protected string $definition)
     {
         $this->bench = TestBench::on($backend);
         $this->journal = new StoreJournal();
@@ -90,7 +89,7 @@ final class FaultDrill
         $this->start = Invocation::fromArray([
             'invocationId' => 'inv_start',
             'verb' => Verb::Start->value,
-            'origin' => $origin,
+            'origin' => Origin::APPLICATION,
             'definition' => $definition,
             'workflowId' => self::WORKFLOW_ID,
             'runId' => self::RUN_ID,

@@ -9,6 +9,7 @@ use NeuronAI\Workflow\Persistence\DatabasePersistence;
 use NeuronAI\Workflow\Persistence\PersistenceInterface;
 use NeuronCore\IQ\Orchestration\Invocation;
 use NeuronCore\IQ\IQ;
+use NeuronCore\IQ\Tests\Stub\EndpointFlows\OrderPlaced;
 use NeuronCore\IQ\Tests\Stub\EndpointFlows\OrderWorkflow;
 use NeuronCore\IQ\Tests\Support\Concurrency\Gate;
 use NeuronCore\IQ\Tests\Support\ExecutionLog;
@@ -70,9 +71,8 @@ final class Shop
     /**
      * @param int $shipsAfter seconds between the payment of an order and the moment its timer is due
      * @param int $shippingFailures how many times the node after the timer throws before the order ships
-     * @param int[] $versions the versions of the definition the code of the shop holds
      */
-    public function __construct(int $shipsAfter, int $shippingFailures = 0, array $versions = [1])
+    public function __construct(int $shipsAfter, int $shippingFailures = 0)
     {
         $directory = sys_get_temp_dir() . '/iq-' . bin2hex(random_bytes(8));
         mkdir($directory);
@@ -81,7 +81,6 @@ final class Shop
             'directory' => $directory,
             'shipsAfter' => $shipsAfter,
             'shippingFailures' => $shippingFailures,
-            'versions' => $versions,
         ];
 
         foreach (['executions', 'transcript', 'queue'] as $shared) {
@@ -118,29 +117,27 @@ final class Shop
         $transcript = new Transcript($directory . '/transcript');
         $gate = new Gate($directory . '/gate');
 
-        $iq = (new IQ(TestBench::API_KEY, $signingKey, TestBench::PLATFORM_URL, $platform))
+        return (new IQ(TestBench::API_KEY, $signingKey, TestBench::PLATFORM_URL, $platform))
             ->setPersistence(static fn (): PersistenceInterface => new DatabasePersistence(self::connect($directory)))
-            ->setDispatcher(new FileQueue($directory . '/queue'));
-
-        foreach ($settings['versions'] as $version) {
-            $iq->register(
+            ->setDispatcher(new FileQueue($directory . '/queue'))
+            ->register(
                 self::DEFINITION,
                 static fn (): OrderWorkflow => new OrderWorkflow($executions, $transcript, $gate, $settings['shipsAfter'], $settings['shippingFailures']),
-                $version,
-                self::LEASE,
+                leaseTimeout: self::LEASE,
             );
-        }
-
-        return $iq;
     }
 
     /**
-     * A deploy reaches the workers after the web tier: the workers started from now on run the code that
-     * holds these versions.
+     * The checkout of the example: the application starts the order on its queue, with a start event that
+     * carries what the customer wrote.
+     *
+     * @return string the run ID of the order
      */
-    public function workersHold(int ...$versions): void
+    public function checkout(): string
     {
-        $this->settings['versions'] = $versions;
+        return $this->iq->workflow(self::DEFINITION, self::WORKFLOW_ID)
+            ->start(new OrderPlaced(self::WORKFLOW_ID, Secrets::START_EVENT))
+            ->dispatch();
     }
 
     /**

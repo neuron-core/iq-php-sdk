@@ -11,6 +11,9 @@ namespace NeuronCore\IQ\Tests\Support\Simulator;
  */
 final class Segments
 {
+    /** The verb of the segment that starts a run: always one the application issued. */
+    public const START = 'start';
+
     public function __construct(protected Database $database)
     {
     }
@@ -116,7 +119,7 @@ final class Segments
     {
         return $this->database->value(
             "SELECT 1 FROM segments WHERE run_id = ? AND verb = ? AND outcome = 'rejected' AND code = 'expired'",
-            [$runId, Orders::START],
+            [$runId, self::START],
         ) !== null;
     }
 

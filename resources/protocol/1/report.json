@@ -84,6 +84,14 @@
     "allOf": [
         {
             "if": {
+                "properties": {"verb": {"const": "start"}}
+            },
+            "then": {
+                "properties": {"origin": {"const": "application"}}
+            }
+        },
+        {
+            "if": {
                 "properties": {"outcome": {"const": "refused"}}
             },
             "then": {

@@ -6,7 +6,6 @@ namespace NeuronCore\IQ\Tests\Orchestration\EndToEnd\FailureTable;
 
 use NeuronCore\IQ\Tests\Support\EndToEnd\FailureTableTestCase;
 use NeuronCore\IQ\Tests\Support\EndToEnd\WireLog;
-use NeuronCore\IQ\Tests\Support\ExampleApp\AwaitPaymentNode;
 use NeuronCore\IQ\Tests\Support\ExampleApp\Faults;
 use NeuronCore\IQ\Tests\Support\ExampleApp\ShipOrderNode;
 use NeuronCore\IQ\Tests\Support\ExampleApp\SpoolDispatcher;
@@ -25,9 +24,8 @@ use function time;
 
 /**
  * Row 17 of section 7 of the design: a wrong signing key, an altered body, a
- * replayed request. The first two are answered 401; a replayed start is a
- * duplicate (row 1) and a replayed wake is stale (row 4): nothing unverified
- * runs.
+ * replayed request. The first two are answered 401, and a replayed wake is
+ * stale (row 4): nothing unverified runs.
  */
 class Row17UnverifiedRequestTest extends FailureTableTestCase
 {
@@ -40,67 +38,63 @@ class Row17UnverifiedRequestTest extends FailureTableTestCase
 
     public function test_an_endpoint_that_holds_another_signing_key_answers_401_and_the_platform_stops_until_a_ping_succeeds(): void
     {
-        $this->serveWith(['IQ_SIGNING_KEY' => self::aSigningKey()]);
         $this->startWorkers();
-        $runId = $this->fire(self::ORDER);
+        $runId = $this->theOrderWaitsForItsPayment(self::ORDER);
+        $this->serveWith(['IQ_SIGNING_KEY' => self::aSigningKey()]);
+        $this->theOrderIsPaid(self::ORDER, $runId);
         $this->await('the platform stopped its deliveries', fn (): bool => $this->platform->manifest()['deliveriesStopped']);
         $deployWithTheWrongKey = $this->shop->sync();
 
-        self::assertSame([401, 'invalid_signature'], [$this->crossed(WireLog::START, self::ORDER)[0]['status'], $this->crossed(WireLog::START, self::ORDER)[0]['answer']['code']]);
+        self::assertSame([401, 'invalid_signature'], [$this->crossed(WireLog::WAKE, self::ORDER)[0]['status'], $this->crossed(WireLog::WAKE, self::ORDER)[0]['answer']['code']]);
         self::assertSame([], $this->platform->tick(), 'Nothing is sent while the endpoint does not verify the signature.');
         self::assertSame(['invalid_signature'], array_column($this->platform->alerts(), 'kind'));
-        self::assertSame([], $this->shop->queue()->carried(), 'Nothing unverified was queued.');
+        self::assertSame([], $this->carried(self::ORDER, Verb::Wake), 'Nothing unverified was queued.');
         self::assertSame(1, $deployWithTheWrongKey['exitCode'], 'A sync fails the deploy: the ping was answered 401.');
         self::assertStringContainsString('endpoint_unverified', $deployWithTheWrongKey['printed']);
 
         $this->serveWith([]);
-        $this->awaitWait($runId, 'wait_for_event');
+        $this->awaitClosed($runId, 'completed');
 
-        $starts = $this->crossed(WireLog::START, self::ORDER);
-        self::assertSame([401, 202], array_column($starts, 'status'), 'The platform kept the start and sent it when a ping had succeeded.');
-        self::assertSame($starts[0]['fields'], $starts[1]['fields']);
-        self::assertSame(1, $this->shop->nodeRuns->timesEntered(AwaitPaymentNode::class, self::ORDER));
-        $this->assertThePlatformHoldsTheStoredRun(self::ORDER, $runId);
+        $wakes = $this->crossed(WireLog::WAKE, self::ORDER);
+        self::assertSame([401, 202], array_column($wakes, 'status'), 'The platform kept the wake and sent it when a ping had succeeded.');
+        self::assertSame($wakes[0]['fields'], $wakes[1]['fields']);
+        $this->assertNodeBodiesFinished(self::ORDER, awaitPayment: 1, ship: 1);
     }
 
     public function test_a_request_whose_body_was_altered_or_whose_signature_was_made_with_another_key_is_answered_401_and_nothing_is_queued(): void
     {
-        $this->fire(self::ORDER);
-        $this->platform->tick();
-        [$genuine] = $this->crossed(WireLog::START, self::ORDER);
-        // Whoever sits on the wire points the start at an order of its own choosing.
+        $this->startWorkers();
+        $runId = $this->theOrderWaitsForItsPayment(self::ORDER);
+        $this->theOrderIsPaid(self::ORDER, $runId);
+        $this->awaitClosed($runId, 'completed');
+        [$genuine] = $this->crossed(WireLog::WAKE, self::ORDER);
+        // Whoever sits on the wire points the wake at an order of its own choosing.
         $altered = str_replace(self::workflowIdOf(self::ORDER), self::workflowIdOf(self::ORDER_OF_THE_ATTACKER), $genuine['body']);
         $forged = self::signed($altered, $genuine['headers']['webhook-id'], time(), self::aSigningKey());
 
         self::assertSame(202, $genuine['status']);
         self::assertSame([401, 401], [$this->deliver($genuine['headers'], $altered), $this->deliver($forged, $altered)]);
-        self::assertCount(1, $this->shop->queue()->waiting(SpoolDispatcher::SEGMENTS), 'Only the start of the platform waits in the queue.');
-        self::assertSame([], $this->carried(self::ORDER_OF_THE_ATTACKER, Verb::Start));
-
-        $this->startWorkers();
-        $this->awaitReport(self::ORDER, 'suspended');
-        self::assertSame(0, $this->shop->nodeRuns->timesEntered(AwaitPaymentNode::class, self::ORDER_OF_THE_ATTACKER));
+        self::assertCount(1, $this->carried(self::ORDER, Verb::Wake), 'Only the wake of the platform was queued.');
+        self::assertSame([], $this->carried(self::ORDER_OF_THE_ATTACKER, Verb::Wake));
+        self::assertSame([], $this->shop->queue()->waiting(SpoolDispatcher::SEGMENTS));
+        self::assertSame(0, $this->shop->nodeRuns->timesEntered(ShipOrderNode::class, self::ORDER_OF_THE_ATTACKER));
         self::assertNull($this->stored(self::ORDER_OF_THE_ATTACKER));
         self::assertSame([], $this->platform->alerts());
     }
 
-    public function test_a_replayed_start_is_a_duplicate_within_the_signature_window_and_is_answered_401_after_it(): void
+    public function test_a_wake_replayed_after_the_signature_window_is_answered_401_and_queues_nothing(): void
     {
         $this->startWorkers();
         $runId = $this->theOrderWaitsForItsPayment(self::ORDER);
-        [$start] = $this->crossed(WireLog::START, self::ORDER);
+        $this->theOrderIsPaid(self::ORDER, $runId);
+        $this->awaitClosed($runId, 'completed');
+        [$wake] = $this->crossed(WireLog::WAKE, self::ORDER);
         // The request as the platform signed it, had it been recorded longer ago than the window.
-        $recordedLongAgo = self::signed($start['body'], $start['headers']['webhook-id'], time() - self::SIGNATURE_WINDOW - 1, $this->platform->signingKey);
+        $recordedLongAgo = self::signed($wake['body'], $wake['headers']['webhook-id'], time() - self::SIGNATURE_WINDOW - 1, $this->platform->signingKey);
 
-        $afterTheWindow = $this->deliver($recordedLongAgo, $start['body']);
-        $withinTheWindow = $this->deliverAgain($start);
-        $rejected = $this->awaitReport(self::ORDER, 'rejected');
-
-        self::assertSame([401, 202], [$afterTheWindow, $withinTheWindow]);
-        self::assertCount(2, $this->carried(self::ORDER, Verb::Start), 'The start of the platform and its one replay that verified.');
-        self::assertSame(['already_claimed', true, null], [$rejected['code'], $rejected['claimed'], $rejected['executedAttempt']]);
-        self::assertSame(1, $this->shop->nodeRuns->timesEntered(AwaitPaymentNode::class, self::ORDER));
-        $this->assertThePlatformHoldsTheStoredRun(self::ORDER, $runId);
+        self::assertSame(401, $this->deliver($recordedLongAgo, $wake['body']));
+        self::assertCount(1, $this->carried(self::ORDER, Verb::Wake), 'The replay was not queued.');
+        self::assertSame([], $this->shop->queue()->waiting(SpoolDispatcher::SEGMENTS));
     }
 
     public function test_a_wake_replayed_while_its_run_is_still_open_is_refused_by_its_fence_and_runs_nothing(): void

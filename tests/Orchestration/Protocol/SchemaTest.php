@@ -30,7 +30,7 @@ class SchemaTest extends TestCase
         . ' "outcome": "suspended", "code": null, "errorClass": null, "executedAttempt": 2, "run": ' . self::RUN . ','
         . ' "claimed": null, "snapshotRead": true, "at": 1791453604}';
 
-    protected const START_REPORT = '{"protocol": 1, "invocationId": "inv_01JB2M", "verb": "start", "origin": "platform",'
+    protected const START_REPORT = '{"protocol": 1, "invocationId": "inv_0192f3a8-7c1e-7f42-a6d9-3b8e5c1f7a04", "verb": "start", "origin": "application",'
         . ' "definition": "nightly-reconciliation", "workflowId": "reconciliation:2026-10-07", "runId": "1-01JB2M8Q3W",'
         . ' "outcome": "completed", "code": null, "errorClass": null, "executedAttempt": 1, "run": null,'
         . ' "claimed": true, "snapshotRead": true, "at": 1791453604}';
@@ -82,7 +82,6 @@ class SchemaTest extends TestCase
             'sync-answer' => ['sync-answer'],
             'announcement' => ['announcement'],
             'report' => ['report'],
-            'start' => ['start'],
             'wake' => ['wake'],
             'inspect' => ['inspect'],
             'abandon' => ['abandon'],
@@ -113,7 +112,7 @@ class SchemaTest extends TestCase
             'the announcement of a wake' => ['announcement', '{"protocol": 1, "invocationId": "inv_01JB7K4T9QW2", "verb": "wake", "origin": "platform",'
                 . ' "definition": "order-fulfilment", "workflowId": "order:123",'
                 . ' "runId": "2-0192f3a8-7c1e-7d3a-9b1c-2f4e6a8c0d12", "attempt": 1, "leaseSeconds": 600, "at": 1791453603}'],
-            'the announcement of a start, which has no attempt' => ['announcement', '{"protocol": 1, "invocationId": "inv_01JB2M", "verb": "start",'
+            'the announcement of a start, which has no attempt' => ['announcement', '{"protocol": 1, "invocationId": "inv_0192f3a8-7c1e-7f42-a6d9-3b8e5c1f7a04", "verb": "start",'
                 . ' "origin": "application", "definition": "order-fulfilment", "workflowId": "order:123",'
                 . ' "runId": "2-0192f3a8-7c1e-7d3a-9b1c-2f4e6a8c0d12", "attempt": null, "leaseSeconds": 600, "at": 1791453603}'],
             'the report of a wake that suspended' => ['report', self::REPORT],
@@ -127,18 +126,15 @@ class SchemaTest extends TestCase
                 'code' => 'wrong_definition',
                 'executedAttempt' => null,
             ])],
-            'the report of a start that was aborted' => ['report', '{"protocol": 1, "invocationId": "inv_01JB2M", "verb": "start", "origin": "platform",'
+            'the report of a start that was aborted' => ['report', '{"protocol": 1, "invocationId": "inv_0192f3a8-7c1e-7f42-a6d9-3b8e5c1f7a04", "verb": "start", "origin": "application",'
                 . ' "definition": "nightly-reconciliation", "workflowId": "reconciliation:2026-10-07", "runId": "1-01JB2M8Q3W",'
                 . ' "outcome": "aborted", "code": "not_executed", "errorClass": "PDOException", "executedAttempt": null, "run": null,'
                 . ' "claimed": null, "snapshotRead": false, "at": 1791453604}'],
-            'a start' => ['start', '{"protocol": 1, "verb": "start", "invocationId": "inv_01JB2M", "definition": "nightly-reconciliation",'
-                . ' "workflowId": "reconciliation:2026-10-07", "runId": "1-01JB2M8Q3W", "expiresAt": 1791368100}'],
             'a wake' => ['wake', '{"protocol": 1, "verb": "wake", "invocationId": "inv_01JB7K4T9QW2", "definition": "order-fulfilment",'
                 . ' "workflowId": "order:123", "runId": "2-0192f3a8-7c1e-7d3a-9b1c-2f4e6a8c0d12", "attempt": 1}'],
             'an inspect' => ['inspect', '{"protocol": 1, "verb": "inspect", "definition": "order-fulfilment", "workflowId": "order:123", "runId": "2-0192f3a8-7c1e"}'],
             'an inspect without a run ID' => ['inspect', '{"protocol": 1, "verb": "inspect", "definition": "order-fulfilment", "workflowId": "order:123"}'],
             'an abandon' => ['abandon', '{"protocol": 1, "verb": "abandon", "definition": "order-fulfilment", "workflowId": "order:123", "runId": "2-0192f3a8-7c1e", "attempt": 2}'],
-            'an abandon of a start nothing was heard of' => ['abandon', '{"protocol": 1, "verb": "abandon", "definition": "order-fulfilment", "workflowId": "order:123", "runId": "2-0192f3a8-7c1e"}'],
             'a ping' => ['ping', '{"protocol": 1, "verb": "ping"}'],
             'a requested sync' => ['requested-sync', '{"protocol": 1, "verb": "sync"}'],
             'the answer to an inspect that found a run' => ['inspect-answer', '{"run": ' . self::RUN . ', "claimed": true, "snapshotRead": true, "at": 1791453604}'],
@@ -177,30 +173,31 @@ class SchemaTest extends TestCase
             'an empty workflow ID' => ['inspect', '{"protocol": 1, "verb": "inspect", "definition": "order-fulfilment", "workflowId": ""}'],
             'another protocol' => ['ping', '{"protocol": 2, "verb": "ping"}'],
             'a requested sync of another protocol' => ['requested-sync', '{"protocol": 2, "verb": "sync"}'],
-            'a start whose run ID carries no version' => ['start', '{"protocol": 1, "verb": "start", "invocationId": "inv_01JB2M", "definition": "nightly-reconciliation",'
-                . ' "workflowId": "reconciliation:2026-10-07", "runId": "01JB2M8Q3W", "expiresAt": 1791368100}'],
-            'a start without a use-by time' => ['start', '{"protocol": 1, "verb": "start", "invocationId": "inv_01JB2M", "definition": "nightly-reconciliation",'
-                . ' "workflowId": "reconciliation:2026-10-07", "runId": "1-01JB2M8Q3W"}'],
             'a wake without its fence' => ['wake', '{"protocol": 1, "verb": "wake", "invocationId": "inv_01JB7K4T9QW2", "definition": "order-fulfilment",'
                 . ' "workflowId": "order:123", "runId": "2-0192f3a8-7c1e-7d3a-9b1c-2f4e6a8c0d12"}'],
-            'an abandon without a run ID' => ['abandon', '{"protocol": 1, "verb": "abandon", "definition": "order-fulfilment", "workflowId": "order:123"}'],
+            'an abandon without a run ID' => ['abandon', '{"protocol": 1, "verb": "abandon", "definition": "order-fulfilment", "workflowId": "order:123", "attempt": 2}'],
+            'an abandon without its attempt' => ['abandon', '{"protocol": 1, "verb": "abandon", "definition": "order-fulfilment", "workflowId": "order:123", "runId": "2-0192f3a8-7c1e"}'],
             'an announcement of an observe' => ['announcement', '{"protocol": 1, "invocationId": "inv_01JB7K4T9QW2", "verb": "observe", "origin": "platform",'
                 . ' "definition": "order-fulfilment", "workflowId": "order:123",'
                 . ' "runId": "2-0192f3a8-7c1e-7d3a-9b1c-2f4e6a8c0d12", "attempt": 1, "leaseSeconds": 600, "at": 1791453603}'],
             'an announcement of a wake without its fence' => ['announcement', '{"protocol": 1, "invocationId": "inv_01JB7K4T9QW2", "verb": "wake", "origin": "platform",'
                 . ' "definition": "order-fulfilment", "workflowId": "order:123",'
                 . ' "runId": "2-0192f3a8-7c1e-7d3a-9b1c-2f4e6a8c0d12", "attempt": null, "leaseSeconds": 600, "at": 1791453603}'],
-            'an announcement of a start with an attempt' => ['announcement', '{"protocol": 1, "invocationId": "inv_01JB2M", "verb": "start",'
+            'an announcement of a start of the platform' => ['announcement', '{"protocol": 1, "invocationId": "inv_01JB2M8Q3W7A", "verb": "start",'
+                . ' "origin": "platform", "definition": "order-fulfilment", "workflowId": "order:123",'
+                . ' "runId": "2-0192f3a8-7c1e-7d3a-9b1c-2f4e6a8c0d12", "attempt": null, "leaseSeconds": 600, "at": 1791453603}'],
+            'a report of a start of the platform' => ['report', self::changed(self::START_REPORT, ['origin' => 'platform'])],
+            'an announcement of a start with an attempt' => ['announcement', '{"protocol": 1, "invocationId": "inv_0192f3a8-7c1e-7f42-a6d9-3b8e5c1f7a04", "verb": "start",'
                 . ' "origin": "application", "definition": "order-fulfilment", "workflowId": "order:123",'
                 . ' "runId": "2-0192f3a8-7c1e-7d3a-9b1c-2f4e6a8c0d12", "attempt": 3, "leaseSeconds": 600, "at": 1791453603}'],
-            'a report without its snapshotRead' => ['report', '{"protocol": 1, "invocationId": "inv_01JB2M", "verb": "start", "origin": "platform",'
+            'a report without its snapshotRead' => ['report', '{"protocol": 1, "invocationId": "inv_0192f3a8-7c1e-7f42-a6d9-3b8e5c1f7a04", "verb": "start", "origin": "application",'
                 . ' "definition": "nightly-reconciliation", "workflowId": "reconciliation:2026-10-07", "runId": "1-01JB2M8Q3W",'
                 . ' "outcome": "completed", "code": null, "errorClass": null, "executedAttempt": 1, "run": null, "claimed": true, "at": 1791453604}'],
-            'a refused report with an SDK code' => ['report', '{"protocol": 1, "invocationId": "inv_01JB2M", "verb": "start", "origin": "platform",'
+            'a refused report with an SDK code' => ['report', '{"protocol": 1, "invocationId": "inv_0192f3a8-7c1e-7f42-a6d9-3b8e5c1f7a04", "verb": "start", "origin": "application",'
                 . ' "definition": "nightly-reconciliation", "workflowId": "reconciliation:2026-10-07", "runId": "1-01JB2M8Q3W",'
                 . ' "outcome": "refused", "code": "expired", "errorClass": null, "executedAttempt": null, "run": null,'
                 . ' "claimed": true, "snapshotRead": true, "at": 1791453604}'],
-            'a failed report without the class of its exception' => ['report', '{"protocol": 1, "invocationId": "inv_01JB2M", "verb": "start", "origin": "platform",'
+            'a failed report without the class of its exception' => ['report', '{"protocol": 1, "invocationId": "inv_0192f3a8-7c1e-7f42-a6d9-3b8e5c1f7a04", "verb": "start", "origin": "application",'
                 . ' "definition": "nightly-reconciliation", "workflowId": "reconciliation:2026-10-07", "runId": "1-01JB2M8Q3W",'
                 . ' "outcome": "failed", "code": null, "errorClass": null, "executedAttempt": 1, "run": null,'
                 . ' "claimed": true, "snapshotRead": true, "at": 1791453604}'],

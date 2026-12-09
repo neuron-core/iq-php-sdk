@@ -10,6 +10,7 @@ use NeuronAI\Workflow\Workflow;
 use NeuronCore\IQ\IQException;
 use NeuronCore\IQ\IQ;
 use NeuronCore\IQ\Orchestration\Report;
+use NeuronCore\IQ\Testing\FakeDispatcher;
 use NeuronCore\IQ\Tests\Stub\WaitingWorkflow;
 use NeuronCore\IQ\Tests\Support\Endpoint\EndpointTestCase;
 use NeuronCore\IQ\Tests\Support\Runner\InspectableDispatcher;
@@ -122,6 +123,11 @@ abstract class RequestTestCase extends EndpointTestCase
             ->register(static::DEFINITION, $this->footprint->ofWorkflows(static fn (): Workflow => new WaitingWorkflow($executions)));
     }
 
+    protected function applicationQueue(): FakeDispatcher
+    {
+        return $this->queue;
+    }
+
     /**
      * Hand one request to the endpoint.
      *
@@ -136,7 +142,7 @@ abstract class RequestTestCase extends EndpointTestCase
     }
 
     /**
-     * The platform sends a message: a start and a wake under their invocation ID, a question under an ID of its own.
+     * The platform sends a message: a wake under its invocation ID, a question under an ID of its own.
      */
     protected function deliver(array $message, ?int $timestamp = null): HttpResponse
     {

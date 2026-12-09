@@ -21,16 +21,6 @@ class PlatformMessageTest extends TestCase
 
     protected const WEBHOOK_ID = 'inv_01JB7K4T9QW2';
 
-    protected const START = [
-        'protocol' => 1,
-        'verb' => 'start',
-        'invocationId' => self::WEBHOOK_ID,
-        'definition' => 'nightly-reconciliation',
-        'workflowId' => 'reconciliation:2026-10-07',
-        'runId' => '1-01JB2M8Q3W',
-        'expiresAt' => self::NOW + 900,
-    ];
-
     protected const WAKE = [
         'protocol' => 1,
         'verb' => 'wake',
@@ -49,18 +39,8 @@ class PlatformMessageTest extends TestCase
         'definition' => 'order-fulfilment',
         'workflowId' => 'order:123',
         'runId' => '2-0192f3a8-7c1e',
+        'attempt' => 2,
     ];
-
-    public function test_a_start_is_decoded_with_its_run_id_and_its_use_by_time(): void
-    {
-        $start = self::decoded(self::START);
-
-        self::assertSame('start', $start->verb);
-        self::assertSame(
-            [self::WEBHOOK_ID, 'nightly-reconciliation', 'reconciliation:2026-10-07', '1-01JB2M8Q3W', self::NOW + 900],
-            [$start->invocationId, $start->definition, $start->workflowId, $start->runId, $start->expiresAt],
-        );
-    }
 
     public function test_a_wake_is_decoded_with_its_fence(): void
     {
@@ -82,16 +62,11 @@ class PlatformMessageTest extends TestCase
         self::assertSame('nightly', self::decoded(['runId' => 'nightly'] + self::INSPECT)->runId);
     }
 
-    public function test_an_abandon_may_carry_no_attempt(): void
+    public function test_an_abandon_is_decoded_with_its_fence(): void
     {
         $abandon = self::decoded(self::ABANDON);
 
-        self::assertSame(['abandon', '2-0192f3a8-7c1e', null], [$abandon->verb, $abandon->runId, $abandon->attempt]);
-    }
-
-    public function test_an_abandon_carries_the_attempt_when_the_run_exists(): void
-    {
-        self::assertSame(2, self::decoded(['attempt' => 2] + self::ABANDON)->attempt);
+        self::assertSame(['abandon', '2-0192f3a8-7c1e', 2], [$abandon->verb, $abandon->runId, $abandon->attempt]);
     }
 
     public function test_a_ping_carries_nothing(): void
@@ -113,13 +88,13 @@ class PlatformMessageTest extends TestCase
         $inspect = self::decoded(self::INSPECT + ['attempt' => 'two', 'expiresAt' => 'never', 'invocationId' => 9]);
 
         self::assertNull($ping->runId);
-        self::assertSame([null, null, null], [$inspect->attempt, $inspect->expiresAt, $inspect->invocationId]);
+        self::assertSame([null, null], [$inspect->attempt, $inspect->invocationId]);
     }
 
     #[DataProvider('bodiesThatAreNoJsonObject')]
     public function test_a_body_that_is_no_json_object_is_an_invalid_request(string $body): void
     {
-        self::assertSame(Code::InvalidRequest, PlatformMessage::decode($body, self::WEBHOOK_ID, self::NOW));
+        self::assertSame(Code::InvalidRequest, PlatformMessage::decode($body, self::WEBHOOK_ID));
     }
 
     #[DataProvider('otherProtocols')]
@@ -164,58 +139,27 @@ class PlatformMessageTest extends TestCase
         self::assertSame(Code::InvalidRequest, self::refusalOf($message));
     }
 
-    public function test_the_invocation_id_of_a_start_must_be_the_webhook_id_that_was_signed(): void
-    {
-        $refusal = PlatformMessage::decode(json_encode(self::START, JSON_THROW_ON_ERROR), 'inv_another', self::NOW);
-
-        self::assertSame(Code::InvalidRequest, $refusal);
-    }
-
     public function test_the_invocation_id_of_a_wake_must_be_the_webhook_id_that_was_signed(): void
     {
-        $refusal = PlatformMessage::decode(json_encode(self::WAKE, JSON_THROW_ON_ERROR), 'inv_another', self::NOW);
+        $refusal = PlatformMessage::decode(json_encode(self::WAKE, JSON_THROW_ON_ERROR), 'inv_another');
 
         self::assertSame(Code::InvalidRequest, $refusal);
     }
 
-    public function test_a_start_may_be_used_for_an_hour_plus_the_signature_window(): void
+    public function test_the_invocation_of_a_wake_is_built_field_by_field_with_the_origin_platform(): void
     {
-        self::assertSame(self::NOW + 3900, self::decoded(['expiresAt' => self::NOW + 3900] + self::START)->expiresAt);
-    }
-
-    public function test_a_start_that_could_be_used_for_longer_is_an_invalid_request(): void
-    {
-        self::assertSame(Code::InvalidRequest, self::refusalOf(['expiresAt' => self::NOW + 3901] + self::START));
-    }
-
-    public function test_a_start_whose_use_by_time_has_passed_is_left_to_the_runner_to_refuse(): void
-    {
-        self::assertSame(self::NOW - 60, self::decoded(['expiresAt' => self::NOW - 60] + self::START)->expiresAt);
-    }
-
-    public function test_a_start_and_a_wake_are_queued_and_the_rest_is_answered_in_the_request(): void
-    {
-        self::assertTrue(self::decoded(self::START)->runsInQueue());
-        self::assertTrue(self::decoded(self::WAKE)->runsInQueue());
-        self::assertFalse(self::decoded(self::INSPECT)->runsInQueue());
-        self::assertFalse(self::decoded(self::ABANDON)->runsInQueue());
-        self::assertFalse(self::decoded(['protocol' => 1, 'verb' => 'ping'])->runsInQueue());
-    }
-
-    public function test_the_invocation_of_a_start_is_built_field_by_field_with_the_origin_platform(): void
-    {
-        $invocation = self::decoded(self::START)->invocation();
+        $invocation = self::decoded(self::WAKE)->invocation();
 
         self::assertSame(
             [
                 'invocationId' => self::WEBHOOK_ID,
-                'verb' => 'start',
+                'verb' => 'wake',
                 'origin' => Origin::PLATFORM,
-                'definition' => 'nightly-reconciliation',
-                'workflowId' => 'reconciliation:2026-10-07',
-                'runId' => '1-01JB2M8Q3W',
-                'attempt' => null,
-                'expiresAt' => self::NOW + 900,
+                'definition' => 'order-fulfilment',
+                'workflowId' => 'order:123',
+                'runId' => '2-0192f3a8-7c1e-7d3a-9b1c-2f4e6a8c0d12',
+                'attempt' => 1,
+                'expiresAt' => null,
                 'signal' => null,
                 'payload' => null,
                 'event' => null,
@@ -233,11 +177,7 @@ class PlatformMessageTest extends TestCase
         self::assertSame(['2-0192f3a8-7c1e-7d3a-9b1c-2f4e6a8c0d12', 1, null], [$invocation->runId, $invocation->attempt, $invocation->expiresAt]);
     }
 
-    /**
-     * @param array<string, mixed> $message
-     */
-    #[DataProvider('queuedMessages')]
-    public function test_what_exists_only_in_the_queue_is_never_read_from_the_wire(array $message): void
+    public function test_what_exists_only_in_the_queue_is_never_read_from_the_wire(): void
     {
         $forged = [
             'origin' => Origin::APPLICATION,
@@ -248,15 +188,10 @@ class PlatformMessageTest extends TestCase
             'input' => ['orderId' => '123'],
         ];
 
-        $invocation = self::decoded($forged + $message)->invocation();
+        $invocation = self::decoded($forged + self::WAKE)->invocation();
 
         self::assertSame(Origin::PLATFORM, $invocation->origin);
         self::assertSame([null, null, null, null], [$invocation->signal, $invocation->payload, $invocation->event, $invocation->body]);
-    }
-
-    public function test_a_start_reads_no_attempt_from_the_wire(): void
-    {
-        self::assertNull(self::decoded(['attempt' => 4] + self::START)->invocation()->attempt);
     }
 
     public function test_a_wake_reads_no_use_by_time_from_the_wire(): void
@@ -298,6 +233,7 @@ class PlatformMessageTest extends TestCase
     public static function verbsThePlatformNeverSends(): array
     {
         return [
+            'start, which is reserved' => ['start'],
             'answer, which is reserved' => ['answer'],
             'signal, which is reserved' => ['signal'],
             'announce, which only the queue carries' => ['announce'],
@@ -315,12 +251,9 @@ class PlatformMessageTest extends TestCase
     public static function brokenFields(): array
     {
         return [
-            'a start with a definition the protocol cannot carry' => [['definition' => 'Nightly Reconciliation'] + self::START],
-            'a start with a workflow ID that begins with two underscores' => [['workflowId' => '__iq:1'] + self::START],
-            'a start whose run ID carries no version' => [['runId' => '01JB2M8Q3W'] + self::START],
-            'a start whose use-by time is no integer' => [['expiresAt' => '1791368100'] + self::START],
-            'a start whose use-by time is negative' => [['expiresAt' => -1] + self::START],
-            'a start whose invocation ID is no string' => [['invocationId' => 7] + self::START],
+            'a wake with a definition the protocol cannot carry' => [['definition' => 'Order Fulfilment'] + self::WAKE],
+            'a wake with a workflow ID that begins with two underscores' => [['workflowId' => '__iq:1'] + self::WAKE],
+            'a wake whose invocation ID is no string' => [['invocationId' => 7] + self::WAKE],
             'a wake with a workflow ID that holds a control character' => [['workflowId' => "order\x07123"] + self::WAKE],
             'a wake whose run ID Neuron would refuse' => [['runId' => 'order:123'] + self::WAKE],
             'a wake whose attempt is zero' => [['attempt' => 0] + self::WAKE],
@@ -341,28 +274,15 @@ class PlatformMessageTest extends TestCase
     public static function missingFields(): array
     {
         return [
-            'a start without its invocation ID' => [self::START, 'invocationId'],
-            'a start without a definition' => [self::START, 'definition'],
-            'a start without a workflow ID' => [self::START, 'workflowId'],
-            'a start without a run ID' => [self::START, 'runId'],
-            'a start without a use-by time' => [self::START, 'expiresAt'],
             'a wake without its invocation ID' => [self::WAKE, 'invocationId'],
+            'a wake without a definition' => [self::WAKE, 'definition'],
+            'a wake without a workflow ID' => [self::WAKE, 'workflowId'],
             'a wake without a run ID' => [self::WAKE, 'runId'],
             'a wake without its attempt' => [self::WAKE, 'attempt'],
             'an inspect without a definition' => [self::INSPECT, 'definition'],
             'an inspect without a workflow ID' => [self::INSPECT, 'workflowId'],
             'an abandon without a run ID' => [self::ABANDON, 'runId'],
-        ];
-    }
-
-    /**
-     * @return array<string, array{array<string, mixed>}>
-     */
-    public static function queuedMessages(): array
-    {
-        return [
-            'a start' => [self::START],
-            'a wake' => [self::WAKE],
+            'an abandon without its attempt' => [self::ABANDON, 'attempt'],
         ];
     }
 
@@ -371,7 +291,7 @@ class PlatformMessageTest extends TestCase
      */
     protected static function decoded(array $message): PlatformMessage
     {
-        $decoded = PlatformMessage::decode(json_encode($message, JSON_THROW_ON_ERROR), self::WEBHOOK_ID, self::NOW);
+        $decoded = PlatformMessage::decode(json_encode($message, JSON_THROW_ON_ERROR), self::WEBHOOK_ID);
         self::assertInstanceOf(PlatformMessage::class, $decoded);
 
         return $decoded;
@@ -382,7 +302,7 @@ class PlatformMessageTest extends TestCase
      */
     protected static function refusalOf(array $message): ?Code
     {
-        $decoded = PlatformMessage::decode(json_encode($message, JSON_THROW_ON_ERROR), self::WEBHOOK_ID, self::NOW);
+        $decoded = PlatformMessage::decode(json_encode($message, JSON_THROW_ON_ERROR), self::WEBHOOK_ID);
 
         return $decoded instanceof Code ? $decoded : null;
     }

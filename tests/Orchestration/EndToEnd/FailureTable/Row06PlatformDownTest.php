@@ -50,7 +50,6 @@ class Row06PlatformDownTest extends FailureTableTestCase
 
         [$wake] = $this->crossed(WireLog::WAKE, self::PAID_BEFORE_THE_OUTAGE);
         self::assertGreaterThan($dueAt, (int) $wake['headers']['webhook-timestamp'], 'The timer fired late.');
-        self::assertSame('application', $this->platform->run($during)['origin'], 'The platform learned of the order from the notices that drained.');
         self::assertSame([], $this->shop->queue()->waiting(self::LATER));
         self::assertSame([], $this->shop->queue()->waiting(SpoolDispatcher::NOTICES . ':failed'));
         $this->assertNodeBodiesFinished(self::PAID_BEFORE_THE_OUTAGE, awaitPayment: 1, ship: 1);

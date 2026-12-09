@@ -17,15 +17,13 @@ use function str_repeat;
  */
 class IdentifierFormatTest extends RequestTestCase
 {
-    protected const ADDRESSED = ['start', 'wake', 'inspect', 'abandon'];
+    /** The verbs that name a run, whose run ID follows Neuron's rule. */
+    protected const ADDRESSED = ['wake', 'inspect', 'abandon'];
 
-    /** The verbs whose run ID follows Neuron's rule; the run ID of a start is minted. */
-    protected const FENCED = ['wake', 'inspect', 'abandon'];
-
-    protected const QUEUED = ['start', 'wake'];
+    protected const QUEUED = ['wake'];
 
     /** What a well-formed message of each verb is answered. */
-    protected const TAKEN = ['start' => 202, 'wake' => 202, 'inspect' => 200, 'abandon' => 200];
+    protected const TAKEN = ['wake' => 202, 'inspect' => 200, 'abandon' => 200];
 
     #[DataProvider('identifiersInsideTheirFormat')]
     public function test_a_message_whose_identifier_is_inside_its_format_is_taken(string $backend, string $verb, string $field, string $value): void
@@ -56,12 +54,12 @@ class IdentifierFormatTest extends RequestTestCase
     }
 
     #[DataProvider('backends')]
-    public function test_a_start_on_the_highest_version_a_run_id_can_carry_is_queued(string $backend): void
+    public function test_a_wake_on_the_highest_version_a_run_id_can_carry_is_queued(string $backend): void
     {
         $this->shop($backend);
         $this->iq->register(self::DEFINITION, static fn (): Workflow => new Workflow(), version: 999999);
 
-        $answer = $this->deliver($this->start(['runId' => '999999-0192f3a8']));
+        $answer = $this->deliver($this->wake(1, ['runId' => '999999-0192f3a8']));
 
         self::assertSame(202, $answer->statusCode);
     }
@@ -144,17 +142,12 @@ class IdentifierFormatTest extends RequestTestCase
                 'with characters of several bytes' => 'ordine:città:東京',
                 'with a character just above the ASCII controls' => "order\u{80}123",
             ])
-            + self::rows(self::FENCED, 'runId', [
+            + self::rows(self::ADDRESSED, 'runId', [
                 'of one character' => 'r',
                 'of 128 characters' => str_repeat('r', 128),
                 'that is not of the minted form' => '0192f3a8-7c1e',
                 'with an underscore and a hyphen' => 'Run_0192-f3a8',
                 'whose number is too long for a version' => '1000000-0192f3a8',
-            ])
-            + self::rows(['start'], 'runId', [
-                'of the shortest minted form' => '1-a',
-                'whose unique part has 120 characters' => '1-' . str_repeat('a', 120),
-                'whose unique part holds an underscore and a hyphen' => '1-A_b-9',
             ])
             + self::rows(self::QUEUED, 'invocationId', [
                 'of one character' => 'i',
@@ -198,7 +191,7 @@ class IdentifierFormatTest extends RequestTestCase
                 'with the last ASCII control' => "order\u{1F}123",
                 'with a DEL' => "order\u{7F}123",
             ])
-            + self::rows(self::FENCED, 'runId', [
+            + self::rows(self::ADDRESSED, 'runId', [
                 'that is empty' => '',
                 'of 129 characters' => str_repeat('r', 129),
                 'that begins with a hyphen' => '-0192f3a8',
@@ -208,26 +201,6 @@ class IdentifierFormatTest extends RequestTestCase
                 'with a space' => '1-0192 f3a8',
                 'with a character of several bytes' => '1-città',
                 'that ends with a line feed' => "1-0192f3a8\n",
-            ])
-            + self::rows(['start'], 'runId', [
-                'that is empty' => '',
-                'that is not of the minted form' => '0192f3a8',
-                'that follows Neuron\'s rule and carries no version' => '01JB2M8Q3W',
-                'of version 0' => '0-0192f3a8',
-                'whose version begins with a zero' => '01-0192f3a8',
-                'whose version has seven digits' => '1000000-0192f3a8',
-                'whose version is negative' => '-1-0192f3a8',
-                'whose version is a decimal' => '1.5-0192f3a8',
-                'whose version follows a letter' => 'v1-0192f3a8',
-                'that is a version and nothing' => '1-',
-                'that is a version alone' => '1',
-                'whose unique part begins with a hyphen' => '1--0192f3a8',
-                'whose unique part begins with an underscore' => '1-_0192f3a8',
-                'whose unique part has 121 characters' => '1-' . str_repeat('a', 121),
-                'whose unique part holds a dot' => '1-0192.f3a8',
-                'whose unique part holds a character of several bytes' => '1-città',
-                'that ends with a line feed' => "1-0192f3a8\n",
-                'that begins with a space' => ' 1-0192f3a8',
             ])
             + self::rows(self::QUEUED, 'invocationId', [
                 'that is empty' => '',
@@ -284,7 +257,6 @@ class IdentifierFormatTest extends RequestTestCase
     protected function message(string $verb): array
     {
         return match ($verb) {
-            'start' => $this->start(),
             'wake' => $this->wake(attempt: 1),
             'inspect' => $this->inspect(self::RUN_ID),
             default => $this->abandon(),
